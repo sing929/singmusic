@@ -13,7 +13,7 @@ import generation_controls as controls
 import service
 import server
 
-SWAP_ALL = {'versions': [True] * 20, 'octave': 'auto'}
+SWAP_ALL = {'versions': [True] * 30, 'octave': 'auto'}
 
 
 class CatalogTest(unittest.TestCase):
@@ -35,7 +35,7 @@ class CatalogTest(unittest.TestCase):
                     'seed': 1, 'change_strength': 75, 'melody_mode': 'reference'}, 'SCORE', 'la', 6)
                 self.assertTrue(request['style'].startswith(info['tags']))
                 self.assertTrue(set(info.get('defaults', {})) <= {'mode', 'melody_mode', 'semitones'})
-        self.assertEqual(len(controls.DEFAULT_STYLES), 20)
+        self.assertEqual(len(controls.DEFAULT_STYLES), 30)
         self.assertEqual(controls.DEFAULT_STYLES[:10], ['R&B', 'Jazz', 'Lo-fi', 'Acoustic', 'Remix', 'Phonk', 'Hardstyle', 'Hardtekk', 'Soul', 'Funk'])
         self.assertTrue(all(s in controls.CATALOG['styles'] for s in controls.DEFAULT_STYLES))
         self.assertTrue(all(p['style'] in controls.CATALOG['styles'] and p['hint'] for p in controls.SUITE))

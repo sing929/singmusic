@@ -154,7 +154,7 @@ class SuiteServiceTest(unittest.TestCase):
         styles = ['String Quartet', 'Baroque', 'Cinematic Orchestra']
         with patch('yue2_engine.available', return_value=True), patch.object(service.voice_swap, 'available', return_value=True):
             jobs = self.api('/api/batch', {'request_id': 'suite-batch-123456789', 'items': [{'track_id': self.tid, 'instructions': '',
-                'melody_mode': 'free', 'speed_variants': True, 'voice_swap': {'versions': [True] * 20, 'octave': 'auto'},
+                'melody_mode': 'free', 'speed_variants': True, 'voice_swap': {'versions': [True] * 30, 'octave': 'auto'},
                 'suite': {'styles': styles}, 'variants': [{'style': 'Jazz'}, {'style': 'Cinematic Orchestra'}]}]})['jobs']
             self.assertEqual([j['variant'] for j in jobs], list('ABCDE'))
             parts = jobs[2:]
@@ -168,8 +168,8 @@ class SuiteServiceTest(unittest.TestCase):
                 self.assertIn(controls.STYLE_TAGS[config['style']], config['caption'])
             self.assertEqual(service.read(service.JOBS / jobs[0]['id'] / 'config.json')['melody_mode'], 'free')
             self.assertNotIn('suite_id', jobs[0])
-            self.assertIn('超过 20', self.rejected('/api/batch', {'request_id': 'suite-too-many-1234567', 'items': [{'track_id': self.tid,
-                'instructions': '', 'suite': {'styles': styles}, 'variants': [{'style': s} for s in controls.DEFAULT_STYLES[:18]]}]}))
+            self.assertIn('超过 30', self.rejected('/api/batch', {'request_id': 'suite-too-many-1234567', 'items': [{'track_id': self.tid,
+                'instructions': '', 'suite': {'styles': styles}, 'variants': [{'style': s} for s in controls.DEFAULT_STYLES[:28]]}]}))
             for bad in ({'styles': styles[:2]}, {'styles': ['Waltz', 'waltz', 'Baroque']}, {'enabled': True, 'styles': styles}, 'on'):
                 with self.subTest(bad=bad):
                     self.assertIn('组曲', self.rejected('/api/batch', {'request_id': 'suite-bad-12345678901', 'items': [{'track_id': self.tid,

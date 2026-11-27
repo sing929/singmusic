@@ -10,7 +10,7 @@ import kid_voice
 import dj_tools
 import release_pack
 from generation_controls import RELEASE, VERSION, CONTROL_VERSION, DEFAULT_STRENGTH, LEGACY_INSTRUCTIONS, validate_controls, text_field, build_caption, effective_controls, output_name
-from generation_controls import MAX_VERSIONS, LEGACY_VERSIONS, LETTERS, version_count, text_list, default_styles
+from generation_controls import MAX_VERSIONS, LEGACY_VERSIONS, LEGACY_LENGTHS, LETTERS, version_count, text_list, default_styles, pad_versions
 from generation_controls import SUITE, SMART_FIELDS, apply_smart_defaults, validate_suite
 from generation_controls import ALL_STYLES, MAX_SONG_JOBS, version_letter
 
@@ -58,9 +58,8 @@ def stored_voice(value,inherit=False):
 
 def versioned_track(t):
     """Per-song version styles ('' follows the shared style); style / style_b stay their A and B entries.
-    Ten styles saved before v1.6.0 gain K–T following the shared styles."""
-    styles=t.get('styles')
-    if isinstance(styles,list) and len(styles)==LEGACY_VERSIONS:styles=styles+['']*(MAX_VERSIONS-LEGACY_VERSIONS)
+    10 or 20 styles saved by an older version gain the later letters following the shared styles."""
+    styles=pad_versions(t.get('styles'),'')
     if not (isinstance(styles,list) and len(styles)==MAX_VERSIONS):styles=['']*MAX_VERSIONS
     return {**t,'styles':[t.get('style',''),t.get('style_b',''),*styles[2:]],'version_count':t.get('version_count'),'voice_swap':stored_voice(t.get('voice_swap'),True),
         'speed_variants':t.get('speed_variants') if isinstance(t.get('speed_variants'),bool) else None,
@@ -131,11 +130,11 @@ def settings():
     try:value['suite']=validate_suite(value.get('suite'))
     except ValueError:value['suite']=validate_suite({})
     styles=value.get('styles')
-    # Ten versions saved before v1.6.0 keep their styles; K–T start on unused presets.
-    if isinstance(styles,list) and len(styles)==LEGACY_VERSIONS and all(isinstance(s,str) for s in styles):styles=default_styles(*styles)
+    # 10 or 20 versions saved by an older version keep their styles; the later letters start on unused presets.
+    if isinstance(styles,list) and len(styles) in LEGACY_LENGTHS and all(isinstance(s,str) for s in styles):styles=default_styles(*styles)
     if not (isinstance(styles,list) and len(styles)==MAX_VERSIONS):styles=default_styles(str(value['style']),str(value['style_b']))
     notes=value.get('version_instructions')
-    if isinstance(notes,list) and len(notes)==LEGACY_VERSIONS:notes=notes+['']*(MAX_VERSIONS-LEGACY_VERSIONS)
+    notes=pad_versions(notes,'')
     if not (isinstance(notes,list) and len(notes)==MAX_VERSIONS):notes=['']*MAX_VERSIONS
     value['styles']=[value['style'],value['style_b'],*styles[2:]]
     value['version_instructions']=[value['instructions_a'],value['instructions_b'],*notes[2:]]

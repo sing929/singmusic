@@ -15,7 +15,7 @@ import service
 import server
 import voice_swap
 
-SWAP_ALL = {'versions': [True] * 20, 'octave': 'down'}
+SWAP_ALL = {'versions': [True] * 30, 'octave': 'down'}
 SWAP_A = {'versions': [True] + [False] * 19, 'octave': 'auto'}
 RAP = ['Rap', 'Hip-hop', 'Trap', 'Boom Bap', 'Melodic Rap', 'Drill', 'Emo Rap', 'Phonk']
 
@@ -30,7 +30,7 @@ class CatalogTest(unittest.TestCase):
                 self.assertIn('rap', info['tags'])
                 self.assertEqual(info['defaults'], {'mode': 'remix', 'melody_mode': 'free'})
         self.assertTrue({'Rap', 'Melodic Rap', 'Drill'} <= set(controls.DEFAULT_STYLES))
-        self.assertEqual(len(set(controls.DEFAULT_STYLES)), 20)
+        self.assertEqual(len(set(controls.DEFAULT_STYLES)), 30)
 
     def test_all_styles_follow_the_groups(self):
         self.assertEqual(controls.ALL_STYLES, [s for g in controls.CATALOG['groups'] for s in g['styles']])
@@ -39,7 +39,7 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(controls.MAX_SONG_JOBS, 58)
 
     def test_version_letters(self):
-        self.assertEqual(''.join(controls.version_letter(i) for i in range(20)), controls.LETTERS)
+        self.assertEqual(tuple(controls.version_letter(i) for i in range(30)), controls.LETTERS)
         self.assertEqual([controls.version_letter(i) for i in (25, 26, 27, 51, 52, 57, 701, 702)],
                          ['Z', 'AA', 'AB', 'AZ', 'BA', 'BF', 'ZZ', 'AAA'])
         letters = [controls.version_letter(i) for i in range(controls.MAX_SONG_JOBS)]
@@ -150,8 +150,8 @@ class AllStylesBatchTest(unittest.TestCase):
         self.assertEqual((by_style['Vinahouse']['mode'], by_style['Vinahouse']['voice']), ('preserve', None))
         self.assertEqual(by_style['Jazz']['voice'], {'target': 'original', 'octave': 'down'})
         # Without the switch the per-version limit still applies.
-        self.assertIn('20', self.rejected('/api/batch', {'request_id': 'all-styles-off-123456', 'items': [self.item(
-            all_styles=False, variants=[{'style': s} for s in controls.ALL_STYLES[:21]])]}))
+        self.assertIn('30', self.rejected('/api/batch', {'request_id': 'all-styles-off-123456', 'items': [self.item(
+            all_styles=False, variants=[{'style': s} for s in controls.ALL_STYLES[:31]])]}))
 
     def test_bad_switch_and_queue_limit(self):
         self.assertIn('全部风格', self.rejected('/api/batch', {'request_id': 'all-styles-bad-123456', 'items': [self.item(all_styles='yes', variants=[{'style': 'Jazz'}])]}))

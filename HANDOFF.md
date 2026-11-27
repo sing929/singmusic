@@ -1,3 +1,12 @@
+# 每首 30 个版本（v1.8.5，2026-11-27）
+
+- 用户：设置了一次生成 30 个不同风格，但应用没有这个选项。原因：本机安装的应用是 **v1.2.0**（只有 A / B，用户 19:31 刚用过，`data/settings.json` 只有 `style` / `style_b`）；源码上限 20。
+- 已改：`MAX_VERSIONS` 30、`LETTERS` A–AD、`styles.json` 30 个默认风格、`pad_versions` 迁移 10 / 20 项旧设置、前端 `maxVersions` 取默认风格数量。94 项测试过；独立副本里实测 30 个版本选项、30 种风格、队列收到 30 个任务（已移除，未生成）。
+- **已安装（2026-11-27 19:45，用户明确同意在试听验收前安装）**：本机应用从 v1.2.0 升到 v1.8.5。`deploy-release.ps1 -AppRoot <sing-studio> -AcceptUnvalidated`；备份 `sing-studio\backups\before-v1.8.5-20261127-194512`；160 个原有元数据文件哈希不变；报告 `.validation\deployment.json`（`validation_passed: false`、`accepted_unvalidated: true`）。`VALIDATION-v1.8.5.json` 仍为 `passed: false`，没有改。
+- 安装后核对：`/api/state` 为 1.8.5，26 首歌、134 个作品（117 完成 / 15 取消 / 2 失败）照旧，YuE2 可用（自动选 `runtime-892b9b0`），设置补齐为 30 项，版本数量菜单到 30，无 `server-errors.log`、无 console 错误。117 个完成作品里 113 个可以高质量重渲染（84 个是速度优先或均衡）。用户的版本数仍是 2，没有替用户改。
+- 部署脚本修复：Windows PowerShell 5.1 读 JSON 没指定 UTF-8，中文的 `release.json` / `job.json` 会解析失败（这台电脑上必然失败）；报告用了 5.1 不支持的 `utf8NoBOM`。都已改；新增 `-AcceptUnvalidated`（只在用户明确要求时用）。
+- 30 个版本 × 每个约 1–2.5 分钟（30 秒样本，RTX 2060）；3 分钟整首每个版本更久，30 个版本需数小时，建议先用速度优先再高质量重渲染收藏的。
+
 # 高质量重新渲染与导入修复（v1.8.4，2026-11-27）
 
 - 用户要求：做“先快速草稿、再把喜欢的高质量重渲染”（YuE2 `semantic_tokens` 回放），改界面，找 bug 并修。

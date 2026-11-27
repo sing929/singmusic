@@ -1,5 +1,14 @@
 # 更新记录
 
+## 1.8.5 — 2026-11-27
+
+- 问题：用户要一次生成 30 个不同风格的版本，但应用没有这个选项。原因有两层：本机实际安装的应用仍是 v1.2.0（只有版本 A / B，`data/settings.json` 只有 `style` / `style_b`），多版本功能从 v1.5 起只在源码里、从未部署；而源码的上限是 20（`MAX_VERSIONS`、20 个字母的 `LETTERS`、`styles.json` 的 20 个默认风格、前端写死的 20）。
+- `MAX_VERSIONS` 改为 30；`LETTERS` 由 `version_letter` 生成（A–Z、AA–AD）；`styles.json` 默认风格增加 Trap、Hip-hop、Reggaeton、Bossa Nova、中国风、J-pop、Techno、Afrobeats、Blues、Ambient 共 30 个，`generation_controls` 启动时检查默认风格数量与上限一致且互不相同。
+- 旧设置迁移：新的 `pad_versions` 把 10 或 20 项的风格、补充要求、逐首风格与换声开关补齐到 30 项（风格用未用过的默认风格，补充要求为空，换声为关；20 个全开的换声开关保持全开，避免“全部风格”换声被悄悄关闭）。
+- 前端：`maxVersions` 取 `catalog.defaults.length`，版本数量选项、风格选择、换声开关、组曲超限检查与说明文字都跟随它。README 同步为 1–30。
+- `deploy-release.ps1`：Windows PowerShell 5.1 读取 JSON 时改为 UTF-8（中文的 `release.json` 与作品 `job.json` 以前会解析失败，在中文系统上无法部署）；部署报告的 `utf8NoBOM` 在 5.1 不存在，改为 `UTF8`；新增 `-AcceptUnvalidated`，只在用户明确要求时在验收前安装，报告记录 `validation_passed` 与 `accepted_unvalidated`。本机应用已按用户要求从 v1.2.0 安装到 v1.8.5（备份、原有 160 个元数据文件不变）。
+- 测试：`test_versions.py` 等改为 30，新增 20 项旧设置迁移测试，共 94 项全过；独立副本里实测：旧的 20 项设置自动变为 30 项，界面选 30 个版本出现 30 个各不相同的风格选择，确认对话框“1 首 → 30 个完整版本”，队列收到 30 个任务（A … AD，30 种风格，名称如 “Ambient Stage Test”），随后移除未生成。
+
 ## 1.8.4 — 2026-11-27
 
 - 高质量重新渲染（`POST /api/jobs/<id>/rerender`，`{"profile":"balanced|quality","seed":"same|new"}`）：完成的 YuE2 作品（不是变调变速、DJ、串烧或组曲）用自己的 `yue2-replay.json` 里的 `semantic_tokens` 重新渲染。新任务走 YuE2 队列，复制原作品的配置并设 `reuse_from`，所以歌词、旋律与分离结果直接复用；`yue2_engine.rerender` 把原回放请求连同语义编码发给引擎，只改 `steps` 与 `seed`，引擎跳过作曲与语义阶段。换声、童声、混响照原设置处理。新作品带 `rerender`（来源、步数、种子），名称末尾加 `HQ`，不自动生成变速版本，不继承收藏。原作品已是同样步数时“同一细节”会被拒绝，须选“换一种细节”。

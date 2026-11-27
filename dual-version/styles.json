@@ -68,7 +68,7 @@
     "Music Box": {"zh": "音乐盒", "tags": "music box, delicate twinkling music box melody, celesta and glockenspiel, soft lullaby, gentle dreamy arrangement"}
   },
   "defaults": ["R&B", "Jazz", "Lo-fi", "Acoustic", "Remix", "Phonk", "Hardstyle", "Hardtekk", "Soul", "Funk",
-    "Cinematic Orchestra", "Vinahouse", "House", "Rap", "K-pop", "Rock", "Melodic Rap", "Classical Piano", "Future Bass", "Drill"],
+    "Cinematic Orchestra", "Vinahouse", "House", "Rap", "K-pop", "Rock", "Melodic Rap", "Classical Piano", "Future Bass", "Drill", "Trap", "Hip-hop", "Reggaeton", "Bossa Nova", "中国风", "J-pop", "Techno", "Afrobeats", "Blues", "Ambient"],
   "singers": {
     "auto": {"label": "自动", "tags": ""},
     "male": {"label": "男声", "tags": "male vocals, solo male singer"},
