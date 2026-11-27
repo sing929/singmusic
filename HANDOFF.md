@@ -1,3 +1,47 @@
+# YuE2 引擎升级（v1.8.3，2026-11-27）
+
+## 已完成（用户同意下载后）
+
+- 下载并核对：Studio 5.0.0 便携 zip（sha256 与发布页 `SHA256SUMS.txt` 一致）、`SheetSage2-Q8_0.gguf`、`MERT-v2-FullSong-Q8_0.gguf`（与 HF LFS sha256 一致）。下载目录 `local-test\yue2-downloads`（zip 和解压出的 `extract\` 还在，验收后可删）。
+- 备份：`local-test\yue2-backup-20261127`（旧 `runtime\` 与 json / 许可文件，517 MB）。安装：`local-test\yue2\runtime-892b9b0\`（含 `engine-source.json` 记录来源与校验和），两个新模型放进 `models\`，旧 `SheetSage2-Q5_K_M.gguf` 保留。`yue-server.exe` 没有 Authenticode 签名，信任依据是 zip 校验和。
+- 代码：`yue2_engine.py` 自动选最新的完整引擎、`SING_YUE2_RUNTIME` 可强制、`generation.json` 记录引擎 commit；`test_backend.py` 新增引擎选择测试。版本源、package / lock、CHANGELOG、`.gitignore`、`VALIDATION-v1.8.3.json`（`passed: false`）已更新为 1.8.3。**未提交。**
+- 验证（本机 RTX 2060，Vulkan）：前端构建与 4 项打包测试通过；13 个 `test_*.py` 中 12 个全过，`test_backend.py` 9 项过 7 项（test_01 / 02 批量导入 HTTP 500，用未改动的代码同样失败，是本机原有问题）。`benchmark_styles` 新旧引擎同源同种子同乐谱都通过；新旧乐谱识别结构相同。输出在 `local-test\outputs\upgrade-892b9b0`（old / new / transcribe）。
+- **发现：新引擎 VAE 解码在本机慢约 12 倍**（1.3 秒 → 15.7 秒 / 30 秒音频，每次都一样），整首约慢 1.6 倍；对应上游 11-17 “vae: run the conv1d as an implicit GEMM”（为 Metal 做的）。3 分钟的歌估计每首多 1.5 分钟左右。
+
+## 还没做 / 等用户决定
+
+1. ~~用户决定新旧引擎~~ **用户选择默认用新引擎（2026-11-27），接受本机 VAE 变慢。** 代码本来就自动选新引擎，没有设 `SING_YUE2_RUNTIME`（用户 / 系统环境变量都为空），已确认选中 `runtime-892b9b0`。注意：本机实际安装的应用仍是 **v1.2.0**（自己的 `yue2_engine.py` 固定用 `runtime\`），要部署 v1.8.3 后才会用新引擎；`deploy-release.ps1` 要求 `VALIDATION-v1.8.3.json` 的 `passed` 为 true，按 AGENTS.md 须先试听并完成应用电脑三项基准。
+2. 试听 `old\` 与 `new\` 的 Phonk / Hardstyle / Hardtekk；一首 2 分钟以上的歌听分段接缝。
+3. 应用电脑：复制 `runtime-892b9b0` 和两个新模型，跑 `benchmark_adjust`、`benchmark_voice`、`benchmark_variety`。
+4. 提交 / 推送前问用户。
+
+## 原计划（保留参考）
+
+## 现状与目标
+
+| 部分 | 现在（本机 `local-test\yue2`） | 目标 |
+|---|---|---|
+| 引擎 `timoncool/yue2.cpp` | `9b6e9bc`（2026-09-26） | `892b9b0`（2026-11-20，领先 80 个提交，不落后）＝ YuE2 Studio 5.0.0 自己固定并测试过的版本（`engines/yue2-cpp-source.json`） |
+| 主模型 / VAE | `YuE2-3B-Q5_K_M`、`YuE2-Vae-F32` | 不变（上游文件大小相同） |
+| 旋律识别 | `SheetSage2-Q5_K_M.gguf`（737 MB，旧的单文件格式） | `SheetSage2-Q8_0.gguf`（106 MB）＋旁边的 `MERT-v2-FullSong-Q8_0.gguf`（902 MB）。上游 10-08 拆成两个文件，删除了 Q5_K_M；新引擎找不到同目录的 MERT 会直接 FATAL |
+
+- 应用强制 **Vulkan**（`yue2_engine.py` 的 `GGML_BACKEND=Vulkan0`），所以 CUDA flash-attention 相关的修复（Blackwell #194 等）对我们基本无关，也不用担心那个回归。
+- 对我们有用的改动：长歌分块交叠淡入淡出（无接缝，Studio #183）；乐谱唱不出时自动重试（`plan_retries` 默认 2）；KV 放不下时缩短而不是拒绝（回放 JSON 会标记，我们的时长检查 ±0.2 秒照样会拦下）；NAR / VAE 计算失败时报错而不是输出静音；VAE 显存不足时自动改小分块；Windows UTF-8 路径；请求体上限 2 GiB。
+- 兼容性已核对：我们传的启动参数（`--model --vae --transcriber --max-seq --max-batch --vae-core --clamp-fp16`）新版都还在；`build_request` 的字段新版都还读；新字段都有默认值（`companion_scale` 只在 `--companion` 时生效）。`/health`、`/transcribe`、`/synth`、`/job` 路由不变（尚需实机确认）。
+- 不采用：Studio 5.0 的 OpenRouter 云端生成、ACE-Step / MiniMax 导入（AGENTS.md：音频和歌词不上传外部）；Ruach Studio 微调模型（CC BY-NC-SA，另议）。
+
+## 引擎来源
+
+本机没有 Visual Studio / CMake / Vulkan SDK，不自己编译。Studio 5.0.0 的签名便携包 `YuE2-Studio-5.0.0-portable-windows-x64.zip`（GitHub Release，549 742 478 字节）里 `resources/yue2-cpp/` 就是编译好的运行时，文件布局和我们的 `runtime\` 相同（`yue-server.exe`、`ggml-vulkan.dll`、`cuda12\`、`cuda13\`、`runtime.json`）。只取这个文件夹，不安装 Studio。已用 HTTP Range 只读了 zip 目录确认，整包还没下载。
+
+## 步骤
+
+1. **用户确认下载**：便携 zip 约 550 MB（只解出 `resources/yue2-cpp/`，然后删除 zip）；`Serveurperso/YuE2-GGUF` 的 `SheetSage2-Q8_0.gguf`、`MERT-v2-FullSong-Q8_0.gguf` 约 1 GB。每个文件放进单独的空目录，核对 Release 的 `SHA256SUMS.txt` / HF 的 LFS sha256，并确认 `runtime.json` 的 commit 是 `892b9b0`。
+2. **并排安装，不覆盖**：先备份 `local-test\yue2`（至少 `runtime\` 和 `engine-source.json`），确认队列空闲。新运行时放 `runtime-892b9b0\`，新模型放进 `models\`，旧 `SheetSage2-Q5_K_M.gguf` 保留到验收完成。
+3. **改代码（`dual-version/yue2_engine.py`）**：运行时目录可用 `SING_YUE2_RUNTIME` 切换（便于新旧对比、出问题时回退）；识别模型改为 `SheetSage2-Q8_0.gguf`，`available()` 同时检查旁边的 MERT；`generation.json` 记录引擎 commit（读 `runtime.json`）和识别模型名。已有作品缓存的 `melody.abc` 不重新识别。
+4. **回归**：后端单元测试；在本机用同一源、同一种子、同一乐谱跑新旧两个引擎：`benchmark_styles`、`benchmark_controls`（力度参数）、`benchmark_instrumental`，再加一首 2 分钟以上的歌看分块接缝，以及一次新旧识别的乐谱对比。记录耗时、显存（RTX 2060 6 GB）、时长、非静音；哈希不同不代表听感通过。
+5. **交付 v1.8.3**：`dual-version/release.json`、两个 package / lock、`CHANGELOG.md`、本文件；`VALIDATION-v1.8.3.json` 写实际结果。RTX 5070 应用电脑另行实测。**用户试听前不算听感验收。**提交 / 推送前问用户。
+
 # 当前状态与下一步（交接，2026-11-27 写）
 
 ## 停在哪里

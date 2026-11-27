@@ -1,5 +1,12 @@
 # 更新记录
 
+## 1.8.3 — 2026-11-27
+
+- YuE2 引擎可更新到 yue2.cpp `892b9b0`（YuE2 Studio 5.0.0 固定并测试过的版本，取自其便携包的 `resources/yue2-cpp`，校验和与发布页一致）：长歌分段交叠淡入淡出、乐谱唱不出时自动重试（`plan_retries` 默认 2）、计算出错时报错而不是输出静音、VAE 显存不足时自动缩小分块、Windows UTF-8 路径、请求体上限 2 GiB。新运行时放在 `local-test\yue2\runtime-892b9b0`，与旧 `runtime` 并存。
+- 旋律识别改为 `SheetSage2-Q8_0.gguf` 加同目录的 `MERT-v2-FullSong-Q8_0.gguf`（上游已把单文件拆成两个，并去掉 Q5_K_M）。已有作品保存的 `melody.abc` 不重新识别。
+- `yue2_engine.py`：自动使用最新的完整引擎，文件不全时沿用旧引擎；`SING_YUE2_RUNTIME=runtime` 或 `runtime-892b9b0` 可强制选择；`generation.json` 记录 `engine_commit` 与 `transcriber`。新增 `test_backend.py` 的引擎选择测试。
+- 实测（RTX 2060，Vulkan，同源、同种子、同乐谱）：三种风格新旧引擎都通过；新引擎每首 30 秒约慢 1.6 倍，几乎全在 VAE 解码（约 1.3 秒 → 15.7 秒）。尚未试听，尚未在 RTX 5070 应用电脑实测，见 `dual-version/VALIDATION-v1.8.3.json`。
+
 ## 1.8.2 — 2026-10-29
 
 - 版本改用数字显示：界面上的版本一律写作“版本 1、2、3 …”（原为 A、B、C …），包括每首版本数量选项、各版本目标风格、补充要求、换声勾选与说明、逐首风格、自定义风格对话框、确认对话框、生成队列、“我的作品”卡片与 DJ / 变调变速标签、发行“加入作品”对话框和读屏标签。后端仍按字母保存（`variant`、`LETTERS`、`version_letter` 与换声设置不变），已有作品与设置照常读取；界面用 `variantNumber` 换算（A = 1 … Z = 26、AA = 27），并按数字排序。
