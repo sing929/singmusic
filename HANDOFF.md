@@ -1,3 +1,11 @@
+# 高质量重新渲染与导入修复（v1.8.4，2026-11-27）
+
+- 用户要求：做“先快速草稿、再把喜欢的高质量重渲染”（YuE2 `semantic_tokens` 回放），改界面，找 bug 并修。
+- 后端：`service.create_rerender` + 路由 `POST /api/jobs/<id>/rerender`；`yue2_engine.rerender` / `rerender_request`。新任务复制原作品 config（`reuse_from` 复用分析），存 `rerender-replay.json`，只改 `steps` / `seed`。不用 `kind`（仍是生成作品，发行与 AI 声明照旧）；`rerender` 字段标记，名称加 `HQ`，`speed_variants` 关闭。`public_job` 给生成作品加 `render: {steps, can_rerender}`。
+- 界面（`App.jsx` / `styles.css`）：卡片显示步数与“高质量重渲染”按钮、对话框；每首歌有收藏的低于 32 步版本时显示 `rerender-bar`。保持森林绿 / 米白样式。
+- Bug：`lyrics.py` 缺 `asr-paths.json` 时导入 500、自动识别使整首失败（之前 `test_backend` 两项失败的原因），已修；`deploy-release.ps1` 之前不部署 `lyrics.py`，已加入。浏览器检查时还修了 HQ 作品再渲染时名称预览重复 “HQ”、32 步作品默认选“同一细节”会被拒绝两处。
+- 验证：14 个测试文件 93 项全过；前端构建与 4 项打包测试通过；真实 GPU 端到端见 `VALIDATION-v1.8.4.json`（草稿 63 秒 → 重渲染 99 秒，直接质量 147 秒）。测试用的独立副本在 `local-test\outputs\stage-v1.8.3`（端口 18790，`.claude/launch.json` 名称 `sing-studio-stage`，已停止）。**尚未试听；未部署。**
+
 # YuE2 引擎升级（v1.8.3，2026-11-27）
 
 ## 已完成（用户同意下载后）

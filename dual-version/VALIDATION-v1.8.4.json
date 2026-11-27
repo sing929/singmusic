@@ -1,0 +1,52 @@
+{
+  "version": "1.8.4",
+  "real_local_inference": true,
+  "subjective_listening_verified": false,
+  "passed": false,
+  "dev_checks_passed": true,
+  "required_benchmarks": [
+    "adjust",
+    "voice",
+    "variety"
+  ],
+  "test_machine": "DESKTOP-L0BCUM2 (i9-10900KF + RTX 2060 6 GB), Vulkan, yue2.cpp 892b9b0; not the RTX 5070 app PC.",
+  "frontend_build": true,
+  "packaging_tests": 4,
+  "regressions_run_this_version": {
+    "adjust_regressions": 8,
+    "all_styles_regressions": 8,
+    "backend_regressions": 9,
+    "control_regressions": 6,
+    "dj_regressions": 6,
+    "instrumental_regressions": 6,
+    "kid_voice_regressions": 4,
+    "release_regressions": 8,
+    "rerender_regressions": 6,
+    "speed_variant_regressions": 7,
+    "style_regressions": 7,
+    "suite_regressions": 4,
+    "versions_regressions": 5,
+    "voice_regressions": 9
+  },
+  "regressions_total": 93,
+  "fixed": "lyrics.py read asr-paths.json outside its error handling: on an install without it every import returned HTTP 500 (test_backend test_01 / test_02 failed) and automatic lyric recognition failed the whole job. Both now continue without lyrics. deploy-release.ps1 now ships lyrics.py.",
+  "rerender_real_run": {
+    "setup": "Staged copy of the repo source with its own data folder on port 18790, fishin-30s sample imported over HTTP (no asr-paths.json present), Phonk, fast profile.",
+    "draft_fast_6_steps_seconds": 63,
+    "rerender_32_steps_seconds": 99,
+    "direct_quality_32_steps_seconds": 147,
+    "checks": [
+      "Queued from the browser: favourites bar -> dialog (6 -> 32 steps, new name 'Phonk Stage Test (HQ)') -> YuE2 queue.",
+      "Engine log of the re-render has no [AR] stage; NAR 32 steps 82.0 s, VAE 10.2 s.",
+      "reused-analysis.json points at the draft; semantic_tokens and abc in the request are identical to the draft's replay; same seed; steps 6 -> 32.",
+      "Result 29.999 s, 48 kHz stereo, finite, non-silent, WAV and MP3, card shows 'high quality', 32 steps and its source.",
+      "Dialog defaults to 'new detail' for works already at 32 steps; name preview of a re-render of an HQ work no longer doubles HQ; phone width layout fits; no console errors."
+    ]
+  },
+  "not_done": [
+    "Listening to the draft and its HQ re-render side by side",
+    "A full-length (3-5 minute) re-render, and one with voice swap or kid voice",
+    "RTX 5070 app PC: copy runtime-892b9b0 and the new models, run benchmark_adjust / benchmark_voice / benchmark_variety",
+    "Deploying v1.8.4 to the installed app (still v1.2.0)"
+  ]
+}

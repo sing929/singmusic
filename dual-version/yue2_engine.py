@@ -162,12 +162,42 @@ class Backend:
         if not audio or replay is None:raise RuntimeError('YuE2 未返回音频与生成记录。')
         return replay, audio
 
+def rerender_request(replay, rerender):
+    """The parent's replay with its semantic stream, so YuE2 skips the score and semantic stages and only
+    the acoustic stage runs again: same composition, melody, lyrics and guidance, more steps."""
+    if not str(replay.get('semantic_tokens','')).strip():
+        raise RuntimeError('原作品没有保存语义编码，无法重新渲染。')
+    request = {k:v for k,v in replay.items() if k not in ('truncated','lm_batch_size','synth_batch_size')}
+    request.update(steps=int(rerender['steps']), seed=int(rerender['seed']))
+    return request
+
+def rerender(directory, config, progress):
+    from engine import write_json
+    replay = json.loads((directory/'rerender-replay.json').read_text(encoding='utf-8'))
+    request = rerender_request(replay, config['rerender'])
+    write_json(directory/'yue2-request.json', request)
+    with Backend(directory, config['duration']) as backend:
+        progress('generating', f"YuE2：高质量重新渲染 · {request['steps']} 步")
+        replay_out, audio = backend.synthesize(request)
+    (directory/'generated.wav').write_bytes(audio)
+    import soundfile as sf
+    info = sf.info(directory/'generated.wav')
+    if abs(info.duration-config['duration'])>.2:
+        raise RuntimeError(f'YuE2 未生成完整长度：{info.duration:.2f} 秒 / {config["duration"]:.2f} 秒。不会用循环或静音填充。')
+    write_json(directory/'yue2-replay.json', replay_out)
+    write_json(directory/'generation.json',{'engine':'yue2','backend':'Vulkan','quantization':'Q5_K_M',
+        'engine_commit':getattr(backend,'engine',{}).get('commit',''),'transcriber':'','settings':{k:v for k,v in request.items() if k!='semantic_tokens'},
+        'rerender':config['rerender'],'app_version':config.get('app_version','legacy'),'effective_controls':effective_controls(config),
+        'notice':'由原作品的语义编码重新渲染：作曲、旋律与歌词不变，只重做声音细节；请试听复核。'})
+
 def generate(directory, config):
     from engine import write_json
     directory = Path(directory)
     if not 5<=config['duration']<=600:
         raise ValueError('歌曲长度须为 5 秒至 10 分钟。')
     def progress(stage,message):write_json(directory/'progress.json',{'stage':stage,'message':message,'updated_at':time.time()})
+    if config.get('rerender'):
+        return rerender(directory, config, progress)
     with Backend(directory, config['duration']) as backend:
         controls = effective_controls(config)
         score_path=directory/'melody.abc'
