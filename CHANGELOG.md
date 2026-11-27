@@ -1,5 +1,12 @@
 # 更新记录
 
+## 1.8.6 — 2026-11-27
+
+- 问题：用户找不到把编辑好的歌上传到 Ditto 的按钮，并要求只上传当前选中的歌，不再自动做成不同速度的版本。原因：“发送到 Ditto”按钮是 2026-11-13 直接补丁到安装目录的（`service.py` 的 `/api/ditto/send` 与 `frontend/assets/send-to-ditto.js`），不在源码里，v1.8.5 安装时被覆盖；而按钮默认走 15 首格式（原曲 + 4 个变速、伴奏 + 4 个变速、人声 + 4 个变速）。
+- 按钮改为源码的一部分：“我的作品”新增“发送到 Ditto”勾选模式（与 DJ 串烧相同的勾选方式，二者互斥），勾 1–20 个完成的 WAV 作品后发送；`POST /api/ditto/send {job_ids}` 校验后用 `--jobs` 打开 `singmusic\Send to Ditto.bat`（`SING_DITTO_BAT` 可改路径）。“发行上架”里平台为 Ditto、发行包已生成的发行新增“发送到 Ditto”（`POST /api/releases/<id>/ditto`，用 `--pack`）；`/api/state` 返回 `ditto` 表示能否找到 Send to Ditto。
+- `workflow/song_to_ep.py`（本机流程，不入 Git）：`--jobs` 只用勾选的作品，每个一首，不做变速版本、不拆伴奏 / 人声，Mix version 留空，同一首歌的多个版本才用风格名区分；`--pack` 复制发行包后只换 AI 封面；“made with”写当前应用版本。原 15 首格式在不带参数双击 Send to Ditto 时保持不变。
+- 测试：新增 `test_ditto_send.py` 4 项（勾选顺序、未完成 / 已删除 / 无 WAV / 重复 / 超量拒绝、找不到启动器、发行包状态与平台检查），共 98 项全过；独立副本用替代启动器实测两种按钮的参数，脚本在临时文件夹实测单曲、同曲两个版本与发行包三种情况。
+
 ## 1.8.5 — 2026-11-27
 
 - 问题：用户要一次生成 30 个不同风格的版本，但应用没有这个选项。原因有两层：本机实际安装的应用仍是 v1.2.0（只有版本 A / B，`data/settings.json` 只有 `style` / `style_b`），多版本功能从 v1.5 起只在源码里、从未部署；而源码的上限是 20（`MAX_VERSIONS`、20 个字母的 `LETTERS`、`styles.json` 的 20 个默认风格、前端写死的 20）。

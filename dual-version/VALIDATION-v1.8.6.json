@@ -1,0 +1,44 @@
+{
+  "version": "1.8.6",
+  "real_local_inference": false,
+  "subjective_listening_verified": false,
+  "passed": false,
+  "dev_checks_passed": true,
+  "required_benchmarks": [
+    "adjust",
+    "voice",
+    "variety"
+  ],
+  "test_machine": "DESKTOP-L0BCUM2 (i9-10900KF + RTX 2060 6 GB), Vulkan, yue2.cpp 892b9b0; not the RTX 5070 app PC.",
+  "frontend_build": true,
+  "packaging_tests": 4,
+  "regressions_run_this_version": {
+    "adjust_regressions": 8,
+    "all_styles_regressions": 8,
+    "backend_regressions": 9,
+    "control_regressions": 6,
+    "ditto_send_regressions": 4,
+    "dj_regressions": 6,
+    "instrumental_regressions": 6,
+    "kid_voice_regressions": 4,
+    "release_regressions": 8,
+    "rerender_regressions": 6,
+    "speed_variant_regressions": 7,
+    "style_regressions": 7,
+    "suite_regressions": 4,
+    "versions_regressions": 6,
+    "voice_regressions": 9
+  },
+  "regressions_total": 98,
+  "not_done": [
+    "Listening to generated works",
+    "RTX 5070 app PC benchmarks: adjust, voice, variety",
+    "A real Send to Ditto run filling the Ditto Release Builder from the new button (needs the signed-in upload Chrome; stops at Review)"
+  ],
+  "changes_since_1_8_5": "Send to Ditto is part of the app again: tick 1-20 finished works in My works (only those tracks, no speed versions, no instrumental/vocal split, empty mix version unless two tracks share a title), or send a built Ditto album pack from Releases. POST /api/ditto/send and /api/releases/<id>/ditto open singmusic/Send to Ditto.bat with --jobs or --pack; the script stops at Review.",
+  "ui_checks": [
+    "Staged copy with a fake launcher: My works shows 发送到 Ditto beside DJ 串烧; tick mode numbers works in tick order; the bar explains only ticked works are sent; sending 2 works launched --jobs with both ids in tick order",
+    "Staged Ditto album built and marked ready shows 发送到 Ditto; it launched --pack with that album pack folder and showed the notice",
+    "song_to_ep.py dry runs into a scratch folder: 1 ticked work -> 1-track Single, no speed versions; 2 versions of one song -> titles with their style as mix version; album pack -> copied as packed with the cover check"
+  ]
+}

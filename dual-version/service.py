@@ -556,6 +556,30 @@ def cancel(identifier):
 COVER_LOCK=threading.Lock()
 SUBMITTED_FIELDS=('notes','upc')
 
+# Send to Ditto (singmusic\Send to Ditto.bat, outside the app): builds the release folder in the person's
+# Ditto format and fills Ditto's Release Builder up to Review in its own window; it never presses
+# Complete release. Ticked works go as exactly those tracks (no speed versions, no 伴奏 / Vocals);
+# an album goes as its own built pack.
+DITTO_BAT=Path(os.environ.get('SING_DITTO_BAT',str(Path.home()/'singmusic'/'Send to Ditto.bat')))
+
+def open_ditto(args):
+    if not DITTO_BAT.is_file():raise ValueError(f'找不到 Send to Ditto：{DITTO_BAT}')
+    subprocess.Popen(['cmd.exe','/c',str(DITTO_BAT),*args],cwd=str(DITTO_BAT.parent),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
+
+def send_to_ditto(payload):
+    ids=payload.get('job_ids')
+    if not isinstance(ids,list) or not 1<=len(ids)<=release_pack.MAX_TRACKS or len(set(ids))!=len(ids):
+        raise ValueError(f'请勾选 1–{release_pack.MAX_TRACKS} 个作品。')
+    with LOCK:
+        for job_id in ids:
+            if not isinstance(job_id,str) or not re.fullmatch('[0-9a-f]{32}',job_id):raise ValueError('作品编号无效。')
+            meta=read(JOBS/job_id/'job.json')
+            if not meta or meta.get('state')!='completed' or meta.get('hidden'):raise ValueError('只能发送已完成、未删除的作品。')
+            if not result_file(JOBS/job_id,read(JOBS/job_id/'result.json',{}),'result',('.wav',)):
+                raise ValueError(f'“{meta.get("output_name") or meta.get("title")}”没有 WAV 文件，Ditto 需要 WAV。')
+    open_ditto(['--jobs',','.join(ids)])
+    return {'ok':True,'job_ids':ids}
+
 def release_path(identifier):
     if not isinstance(identifier,str) or not re.fullmatch('[0-9a-f]{32}',identifier):raise ValueError('找不到这个发行。')
     return DATA/'releases'/identifier
@@ -736,6 +760,12 @@ def release_action(identifier,action,payload):
             if not folder.is_dir():raise ValueError('还没有生成发行包。')
             try:os.startfile(folder)
             except (AttributeError,OSError):raise ValueError('无法在这台电脑上打开文件夹，请手动打开：'+str(folder)) from None
+        elif action=='ditto':
+            if release.get('distributor')!='ditto':raise ValueError('这个发行选的是其他平台；改成 Ditto Music 并重新生成发行包后再发送。')
+            if release.get('status')=='submitted':raise ValueError('这个发行已标记为已提交，不会再次上传。')
+            folder=release_path(identifier)/'pack'
+            if release.get('status')!='ready' or not (folder/'metadata.json').is_file():raise ValueError('请先生成发行包（资料改动后需重新生成），再发送到 Ditto。')
+            open_ditto(['--pack',str(folder)])
         elif action=='submitted':
             if release.get('status')!='ready':raise ValueError('请先生成发行包，在平台网站提交后再标记。')
             release=release_pack.apply(release,{k:payload[k] for k in SUBMITTED_FIELDS if k in payload})
@@ -778,7 +808,7 @@ class Handler(server.Handler):
                 values=[public_track(SAMPLE)]+[public_track(t) for p in TRACKS.iterdir() if (t:=read(p/'track.json'))]
                 from yue2_engine import available
                 self.json({'token':TOKEN,'tracks':values,'jobs':jobs(),'running':RUNNING,'engines':{'ace':True,'yue2':available(),'voice':voice_swap.available()},'settings':settings(),'release':RELEASE,
-                    'releases':public_releases(),'release_options':release_options(),'release_settings':release_settings()},head=head)
+                    'releases':public_releases(),'release_options':release_options(),'release_settings':release_settings(),'ditto':DITTO_BAT.is_file()},head=head)
             return
         match=re.fullmatch(r'/releases/([0-9a-f]{32})/cover\.jpg',route)
         if match:
@@ -908,9 +938,10 @@ class Handler(server.Handler):
             if route=='/api/batch':self.json(create_batch(payload),201);return
             if route=='/api/jobs':self.json(create_job(payload),201);return
             if route=='/api/mix':self.json(create_mix(payload),201);return
+            if route=='/api/ditto/send':self.json(send_to_ditto(payload));return
             if route=='/api/releases':self.json(create_release(payload),201);return
             if route=='/api/release-settings':self.json(save_release_settings(payload));return
-            match=re.fullmatch(r'/api/releases/([0-9a-f]{32})(?:/(tracks|cover|build|open|submitted|reopen|remove|restore))?',route)
+            match=re.fullmatch(r'/api/releases/([0-9a-f]{32})(?:/(tracks|cover|build|open|ditto|submitted|reopen|remove|restore))?',route)
             if match:
                 if not match[2]:self.json(update_release(match[1],payload));return
                 if match[2]=='tracks':self.json(add_release_tracks(match[1],payload.get('job_ids')));return
