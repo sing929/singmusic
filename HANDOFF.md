@@ -1,3 +1,118 @@
+# 当前状态与下一步（交接，2026-11-27 写）
+
+## 停在哪里
+
+- **Ditto 草稿 6905036（慢倍速 2.0，黄诗涵，15 首）**：11-16 填到第 4 步 Stores 后停下，没有到 Review，**没有提交**。15 首曲目信息已保存（`PATCH tracks → 200`），日期 2026-11-30、Standard Distro、全部标准商店、AI Platforms、Audio Fingerprint 已勾。
+- 停下原因：勾 **YouTube Content ID & Shorts** 会弹出 **YouTube Content ID Policy Agreement**，要逐条确认 7 项声明，其中有“本发行不含 AI 生成内容”、“不含翻唱 / 混音他人作品”、“我拥有全部独家权利”。本发行已向 Ditto 声明 **Partially AI**（Producer = Fully AI），所以至少“AI”一项不成立。用户说“全部勾上并一直做到发布”，**Claude 拒绝代为勾选这些声明**（虚假声明可能导致账户被封，已上线发行全部下架），建议取消 Content ID 后到 Review，由用户本人点 Complete release。用户还没有回复选择，之后只说了“handoff”。
+- 11-27 时上传 Chrome（9333）已关闭，草稿现在的样子未查看。**日期 2026-11-30 已不足 Standard Distro 要求的 10 天**，继续前要改日期（或重新跑）。
+- **Release Protection**（免费附加）这次在第 3 步没找到（`missed`），需要用户在 Schedule 页手动确认它是否还存在。
+
+## 下一步（按顺序）
+
+1. 问用户如何处理 Content ID：**推荐**在 Stores 页取消 YouTube Content ID（只影响 Content ID，不影响 YouTube Music 发行）；或者用户确认声明全部属实后**本人**勾选。不论哪种，Claude 都不勾声明、不点 Complete release。
+2. 打开上传 Chrome（`Send to Ditto.bat` 或 `node workflow\fill_ditto.mjs "<EP 文件夹>" --from <步骤号>`，步骤号见 `maps/ditto.json`：20 = Next: schedule），改发行日期为今天 + 14 天左右，再到 Review 核对；用户本人点 Complete release 后把 `maps/ditto.json` 的 `verified` 改为 `true`。
+3. 映射改进（等用户决定）：发行是 Partially / Entirely AI 时**不要自动勾 YouTube Content ID**（那份协议对 AI 发行永远不成立），或把它改成“只提示”；Release Protection 按真实页面修正或去掉。
+4. 提交本分支未提交的源码改动（`automation/fill-engine.mjs`、`maps/ditto.json`、`test/helper.test.mjs`、`test/mock-builder.html`、本文件）。按 AGENTS.md 正式交付时提升版本（如 1.8.3）并同步 `dual-version/release.json`、两个 package / lock、CHANGELOG、`automation/README.md`（新动作 `reload`、`tick`、步骤选项 `report`、`wait_uploads`）。提交 / 推送前先问用户。
+5. 版权提醒仍然有效：真实发行前确认是用户本人的歌和声音（慢倍速是否原创未确认）。
+
+## 本机位置速查
+
+- 便携 Node：`singmusic\local-tools\node\node-v22.23.5-win-x64\node.exe`；上传 Chrome 配置文件：`singmusic\local-tools\upload-chrome`（已登录 Ditto）。不要放回 AppData（见下一节）。
+- EP 文件夹：`Documents\Sing Studio EP\慢倍速 (2)`，日志 `upload-log.json`（第一次）与 `upload-log-resume.json`（继续）。
+
+# 修复 · “Missing Node”（2026-11-16）
+
+- 用户点应用里的“发送到 Ditto”，窗口显示 `Missing Node in C:\Users\USERPC\AppData\Local\SingStudio\node`。
+- 原因：Claude 桌面应用是 MSIX 打包应用，从它的终端写入 `%LOCALAPPDATA%` 的文件会被重定向到 `AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\SingStudio`，只有 Claude 内部能看到。11-13 的服务是从 Claude 里启动的，所以当时正常；11-14 用户自己重启的服务（Explorer 启动）看不到。经 Explorer 启动的探测脚本确认：外部 `AppData\Local\SingStudio\node` 不存在。
+- 修复（Git 外）：便携 Node 复制到 `C:\Users\USERPC\singmusic\local-tools\node\`（仓库根目录被 `.gitignore` 的 `/*` 忽略）；`Send to Ditto.bat` 先找 `local-tools`，再找 AppData，再找 PATH；`workflow\fill_ditto.mjs` 的上传 Chrome 配置文件改为 `local-tools\upload-chrome`。
+- 上传 Chrome（9333）当时仍在运行，用的是被重定向的旧配置文件（已登录 Ditto），填写会直接连接它。用户关闭该 Chrome 后，已用 robocopy 复制到 `local-tools\upload-chrome`（2248 个文件，252 MB，跳过 Cache / Code Cache / GPUCache）；经 Explorer 启动新位置的 Chrome，打开仪表盘没有跳到登录页，登录保留。旧的重定向副本未删除。
+- **以后从 Claude 里安装的东西不要放在 AppData**，放在 `singmusic\local-tools`。
+
+# 修复 · 曲目保存被 Ditto 拒绝（2026-11-16，慢倍速 2.0，草稿 6905036）
+
+- 第一次真实运行停在 “Track 1 composer AI”：曲目编辑器里没有每个署名的 **AI Contribution Type**。暂时设为可选后 15 首都显示“save ok”，但 Ditto 实际全部拒绝（`PATCH /api/me/tracks/<id> → 422`，`contributors[0..3].aiContributionType: Please declare whether this contributor used AI.`），点 Next 时出现 “Unsaved changes”，曲目带红色 “!”。
+- 原因：Ditto 现在只有在发行的 AI 答案（Partially AI）已保存、页面重新载入后，曲目编辑器才显示署名 AI 下拉（重新载入后编辑器里的 “Review Track Title” 也会再出现）。11-13 的运行没有这个问题。
+- 修复（Git 跟踪的源码，未提交）：`fill-engine.mjs` 新动作 `reload`（先等网络空闲，接受离开提示，重新载入，再等）；`maps/ditto.json` 在 “Confirm artists” 后加 “Reload so each credit shows its AI Contribution Type”；8 个署名 AI 步骤保持**必填**（缺了就停，不再假装保存成功）。模拟页按 Ditto 行为更新：草稿在重新载入后保留（sessionStorage），署名 AI 下拉只在已保存 AI 答案后载入时出现，缺 AI 时拒绝保存；测试改为检查 `body[data-audio]`（文件框重新载入后为空），新增“去掉 reload 时停在 Track 1 composer AI”测试；`npm test` 7 项通过。
+- `workflow\fill_ditto.mjs`（Git 外）新增 `--from <顶层步骤号>`：在 Chrome 已打开的草稿里从该步骤继续（日志写 `upload-log-resume.json`）。本次用 `--from 18` 继续。
+- Ditto 曲目编辑器新增 “Digital audio fingerprint: Authentic” 字段（默认值，映射未改动）。
+
+# 进展 · 本机 Sing Studio v1.2.0 一键“发送到 Ditto”（2026-11-13 晚，本地工具，未提交到 Git）
+
+## 用户要求（按顺序）
+
+- 同一台电脑（DESKTOP-L0BCUM2，i9-10900KF + RTX 2060）。“读交接”→ 把仓库下载到 `C:\Users\USERPC\singmusic`（Git 克隆，现在在分支 `claude/relaxed-bardeen-jfn89z`）→ 做成双击打开的 bat → “简化所有步骤，双击打开应用”。
+- “用 Sing Studio 重做一首歌，再发到 Ditto，流程停在发布前；只是试，不要发布”；顺带查 Ditto 有没有隐藏 API。
+- “按我已经上传到 Ditto 的格式命名歌曲和 EP”；Ultra Slowed 的音高用户确认 **−4 半音**。
+- “更新 Sing Studio，做成一个流程”：问答后用户选择 **保留 v1.2.0，只加按钮**（不升级到 1.8.2）。
+- “简化上传到 Ditto 的步骤，不要问我填资料，系统按歌名自动改成 Ditto 要求的格式”。
+
+## 重要更正：这台电脑其实装有可用的 Sing Studio
+
+- 上一节说“本机没有 Python / YuE2”不对：应用 **v1.2.0** 在隐藏目录 `C:\Users\USERPC\.codex\.chatgpt-projects\g-p-6aba167d59f08191a125f792b559857b\sing-studio`，旁边 `local-test`（ace-env Python 3.12、YuE2、UVR、FFmpeg 含 Rubber Band）。`ace-env\Scripts\pythonw.exe` 是 venv 转发器，实际进程是 `C:\Users\USERPC\.cache\codex-runtimes\...\python.exe`。用户说生成正常。
+- 端口 18765 曾被上一节的 `Documents\singmusic-demo\demo-studio.mjs` 占用，真应用起不来；已由用户关闭。
+- `release_pack.py`（仓库 dual-version）可以直接在 ace-env 里运行（有 numpy / Pillow / soundfile），所以发行包与 v1.8 完全相同。
+
+## 用户已上传到 Ditto 的格式（2026-11-13 只读读取 12 个发行）
+
+- 发行名 = 歌名；同一首歌再发为 `<歌名> 2.0`、`3.0`、`4.0`（较早用 `(Version 2)`）。每首曲名都等于发行名，变化写在 Ditto 的 **mix version**：（空）、Speed Up、Slowed、Super Slowed、Ultra Slowed、伴奏、伴奏 Speed Up…Ultra Slowed、Vocals、Vocals Speed Up…Ultra Slowed（最新 15 首、专辑；较早 7 首）。
+- 速度由曲长实测 ×1.12 / ×0.85 / ×0.75 / ×0.65；音高按用户 10-19 选定的“速度与音高分开”：+1 / −2 / −3，Ultra Slowed −4（已确认）。
+- Label、©、℗ = 艺人名（黄诗涵 / 黄泽勋）；署名 = 罗马拼音（wong shi han / wong ze xun）；Pop / Chinese；语言 Chinese；非露骨；Standard Distro；Mid。
+
+## Ditto API 结论
+
+- 没有公开 / 合作 API；条款里没有提到自动化或 API；`/api/docs` 需登录。
+- 网站自己用私有 JSON API：`releases.dittomusic.com/api/me/releases`、`/api/me/artists`、`/api/me/releases/<id>/tracks` 等，Bearer 令牌（来自带验证码的网页登录）。**只被动读取**（艺人名单、发行标题）；写入仍走网页表单，以免账户被判异常（封号会下架全部已上线发行）。每次填写会把网站发出的写请求（只记方法和路径）存进 `upload-log.json`，已看到 `POST /api/me/releases → 201`、`POST /api/me/releases/<id>/tracks → 200`。
+
+## 本次做的（都在 Git 外，`.gitignore` 允许清单不含它们）
+
+- `C:\Users\USERPC\singmusic\Open Sing Studio.bat`（桌面快捷方式 “Sing Studio”）：自动找到应用（记在 `sing-studio-path.txt`），端口被别的程序占用时说明并询问是否关闭（`sing-studio-port.ps1`），等待 30 秒确认启动。
+- `Send to Ditto.bat`（桌面快捷方式 “Send to Ditto”）→ `workflow\song_to_ep.py`（应用的 ace-env Python + 仓库 `release_pack` / `audio_adjust`）→ `workflow\fill_ditto.mjs`（便携 Node `%LOCALAPPDATA%\SingStudio\node`，上传用 Chrome 9333，映射 `automation/maps/ditto.json`）。**默认全自动、不提问**，`--ask` 恢复提问，`--job <作品id>` 指定作品。
+  - 歌名：从文件名清理（去掉【动态歌词】、『…』、`Artist - `、(Lyrics)、MV、ft. …、`_`）；`A - B` 时哪一边出现在歌词里就用哪边；中英并列只取中文；`歌手【歌名】` 取括号内。
+  - 发行名：Ditto 已有同一首歌（繁简视为相同，Windows `LCMapStringEx`）则用下一个 `N.0`；艺人沿用该歌上次的艺人，否则最新发行的艺人；署名取该艺人的罗马拼音；日期为最早允许（今天 + 14 天）。
+  - 15 首：主版本 + 4 个变速（Rubber Band，缓存在 `workflow\render\`）；伴奏 / Vocals 取作品自带分轨，没有时（“全新演绎”作品都没有）调用应用的 `engine.separate`（UVR，显卡，约 1 分钟）。歌词只放在有人声的曲目。
+  - `workflow\ditto-catalog.json`：Ditto 发行标题与署名，每次填写时从仪表盘被动刷新。
+- **已修改的已安装应用**（备份 `sing-studio\backups\before-ditto-button-20261113-*`）：`service.py` 新增 `POST /api/ditto/send`（`send_to_ditto`，只接受已完成作品，打开 `Send to Ditto.bat --job <id>`，路径可用 `SING_DITTO_BAT` 覆盖）；`frontend/index.html` 加载新文件 `frontend/assets/send-to-ditto.js`（“我的作品”每个版本的 WAV 旁“发送到 Ditto”，右下角圆形按钮发送最新作品）。**以后若用 `deploy-release.ps1` 升级，这些会被覆盖，需要重新加。**
+- 记忆：`C:\Users\USERPC\.claude\projects\C--Users-USERPC-singmusic\memory\`（命名格式、本机流程）。
+
+## 验证
+
+- 自动模式：健康版作品 → “帶我去找夜生活 健康版 2.0”、黄诗涵、wong shi han、15 首（UVR 分轨）约 2.5 分钟；现有全部歌曲的自动标题已逐一核对（慢倍速、唯一、回到過去、Baby、带我去找夜生活 → 5.0、我们啊 → 3.0 黄泽勋、影子 → 2.0 黄泽勋）。
+- 模拟上传页（`automation/test/mock-builder.html`，独立无界面 Chrome 9341）：15 首填到 Review，380 项，约 4.5 分钟，未点 Complete release。
+- 应用内按钮：74 个作品卡片都有按钮；点击后打开带 `--job` 的窗口；重启服务时队列空闲。
+
+## 真实 Ditto 第一次运行失败（用户 21:10 自己点按钮）
+
+- 发行包正常（`Documents\Sing Studio EP\帶我去找夜生活 健康版 2.0`，805 MB），Ditto 草稿已建（`POST /api/me/releases → 201`），**停在 “Audio files”**：`locator.evaluate: Timeout 30000ms exceeded`。原因：15 个 WAV（805 MB）一次交给 `#AudioUploader` 后页面忙，`fill-engine.mjs` 第 52 行上传后清除标记的 `evaluate` 用默认 30 秒超时。之前只测过 2 首（真实 Ditto）或模拟页。
+- **Ditto 上留有一个 In Progress 草稿**，需要用户在仪表盘删除（或手动继续）。
+
+## 上传修复（2026-11-13 稍后，已做，未在真实 Ditto 验证）
+
+- `fill-engine.mjs`：上传后清除标记的 `evaluate` 只等 5 秒，超时不算失败（页面忙表示已收到文件）。新步骤选项 `wait_uploads`：从交出文件开始统计页面的写请求（POST / PUT / PATCH，排除统计 / 聊天类域名），等到全部结束、15 秒（`quiet_ms`）内没有新请求、且页面能回应才进下一步；30 秒（`first_ms`）内一个请求都没有也算完成；总超时 = 2 分钟 + 总大小 ÷ 300 KB/s（805 MB 约 47 分钟）。`maps/ditto.json` 的 Audio files 已加 `wait_uploads: true`。
+- 新测试：本机 HTTP 页面收到文件后冻结 7 秒再逐个上传，步骤要等最后一个上传结束；`npm test` 6 项通过（模拟页测试因无网络请求多等约 30 秒）。
+- 未知：Ditto 真实上传是否走页面的 fetch / XHR（若走 Service Worker 或 WebSocket 则看不到），需要真实跑一次确认。
+
+## 封面按用户旧 EP 格式（2026-11-13 晚，进行中）
+
+- 用户要求：封面必须是正方形 .jpg / .jpeg、≥ 1400×1400、不模糊不像素化、≤ 10 MB，并且“与我之前的 EP 同一格式”。问答：图片用**本机 AI** 生成；用户批准下载 RealVisXL V5（fp16）、h94/IP-Adapter（plus SDXL ViT-H + image encoder）、sdxl-vae-fp16-fix，共约 10.7 GB，放在 `local-test\cover-models`；又批准 `opencv-python-headless`（4.x，装在 `workflow\pylibs`，不动应用 Python）和 OpenCV 官方 YuNet 人脸模型（230 KB）。
+- 旧封面（从 Ditto 仪表盘只读取得，存 `workflow\cover-refs\<艺人>\`，Git 忽略）：半写实插画，黄诗涵 = 长卷发年轻女子，黄泽勋 = 年轻男子；夜景城市 / 黄昏 / 月光；艺人名小字在上，歌名大字在下，白色衬线字带光晕；“Version 2”另起一行。
+- `workflow\ai_cover.py`：SDXL 1024² + IP-Adapter（该艺人旧封面作风格 / 人物参考，0.55）→ Lanczos 放大到 3000² + 锐化 → 字体 `JinMeiCuMingYuanTiGuoJiMa-1.ttf`（繁简齐全；`书法家特明体` 没有 Unicode 映射不能用）→ YuNet 找脸：标题会挡脸时移到底部（如 带我去找夜生活 Version 2 / 3）→ 以 ≤ 10 MB 的最高质量保存 → `check_cover` 检查规则（锐度 = 拉普拉斯方差 ≥ 40；旧封面放大后约 140，200 px 放大约 17）。原图存 `workflow\render\covers\<seed>.png`，`--picture` 可只重排文字。
+- `song_to_ep.py`：发行包建好后 `cover_step` 在独立进程里生成 AI 封面替换 `cover.jpg`；EP 文件夹里有用户自己的图片时用它（只加字）；失败保留旧的简易封面；最后打印规则检查结果。`--no-ai-cover` 跳过。
+- 速度：第一次（含 1536² 细化）32 分钟，显存溢出到共享内存；去掉细化，UNet 改为 fp8 存储 / fp16 计算（`enable_layerwise_casting`）后**画图 36 秒、整个封面约 52 秒**。
+- 画面问题与修正：IP-Adapter 用整张旧封面会把旧封面上的字“画”进新图（Ditto 不允许多余文字）→ 参考图改为人脸附近的方形裁切（`reference_crop`，2.6 × 脸高），并把裁切后仍带字的旧封面移到 `cover-refs\<艺人>\not-used\`（影子、白月光 V2、带我去找夜生活 V2、健康版）；负面提示加 text / chinese characters / calligraphy。裁切参考会让每张都变成大特写 → IP-Adapter 前 35% 步数关闭（`adapter_from`，之后 0.6），构图由提示决定；SDXL 只读前 77 个 token，构图词放在最前。4 张样张（黄泽勋 ×2、黄诗涵 ×2）都无伪文字、全部通过规则检查。
+- 已用 `cover_step` 给 `Documents\Sing Studio EP\帶我去找夜生活 健康版 2.0\cover.jpg` 换成 AI 封面（通过检查）。
+
+## 还要做的
+
+0. 封面：用户看过 健康版 2.0 封面和 4 张样张后回复 “Looks good”（2026-11-13），沿用现在的风格。
+1. ~~用 15 首真实跑一次到 Review~~ **已完成（2026-11-13 晚，用户同意）**：`fill_ditto.mjs` 用 健康版 2.0（805 MB、AI 封面）在真实 Ditto 上 496 秒填到第 5 步 Review，380 项完成、35 项按预期跳过（第 2–15 首的标题检查对话框在编辑器里才出现；伴奏 5 首没有歌词），`wait_uploads` 正常等到上传完成。Review 页核对：Album、15 首、01:19:33、Pop / Chinese、Chinese、©℗ 2026 黄诗涵、Mid、2026-11-27、Independent、AI 封面显示正常，曲名 / mix version 与旧发行格式一致。写请求新增 `artworks → 200`、`validation → 422`（中途）后 `→ 204`、`mffa-check → 204`。**未点 Complete release**；草稿留在 Ditto 由用户核对。上次失败留下的 In Progress 草稿仍需用户删除。`maps/ditto.json` 的 `verified` 等真实发行完成后再改为 true。
+2. ~~用户本人核对 Review 后决定是否 Complete release~~：2026-11-16 看到 健康版 2.0 已是 processing（用户已点 Complete release），失败草稿已删除。
+2a. **第 3、4 步的固定选项（2026-11-16 用户要求）**：第 3 步勾免费附加 **Release Protection**（用户说 “exclusive add on”）；第 4 步勾 **YouTube Content ID & Shorts**、**AI Platforms**（Meta AI）、**Audio Fingerprint**。名称取自已提交发行的 Services & Extras / Stores 页（Release Protection、YouTube Content ID & Shorts 都显示 “Active | Free”；付费项都是 Not Purchased）。用户选择**不建测试草稿**，下次真实发行时验证。实现：`fill-engine.mjs` 新动作 `tick`（按可见名称找最近的含复选框的区块，组标题会勾整组，最多 12 个；无复选框时点最近的按钮 / label；遇到 FORBIDDEN 名称拒绝），步骤选项 `report: true`（可选但没勾到时列入 `result.missed`，`fill_ditto.mjs` 结束时用 “!!” 列出要手动勾的项目）；`maps/ditto.json` 加 4 步；模拟页加 Exclusive add-ons（Release Protection 免费、Charts 付费不勾）与 Advanced Stores / AI Platforms / Audio Fingerprinting；`npm test` 6 项通过。**下次真实运行后看 `upload-log.json` 的 `missed`，按真实 DOM 修正。**
+3. 0 dBFS 峰值（YuE2 结果常见）与 Vocals 长静音只提示不处理；如需要可在导出时加 −1 dBFS 限幅、给 Vocals 裁静音（用户旧发行有 `vocals-short`）。
+4. 版权：本机作品多是他人歌曲（Katy Perry、Justin Bieber、告五人、方了个木等），不少是“保留原唱”；真实发行前必须确认是用户本人的歌和声音。流程只打印警告，不阻止。
+5. 若将来升级到 1.8.x：把这里的命名规则搬进 `release_pack`（目前 1.8 的命名是“风格 Version”，不是用户格式），并重新加按钮。
+
+---
+
 # 进展 · Ditto 映射已按真实页面重写（2026-11-13，未正式交付，版本仍为 1.8.2）
 
 ## 用户要求

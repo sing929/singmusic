@@ -10,7 +10,7 @@
     { "name": "Release title", "action": "fill", "target": { "placeholder": "Release Title", "visible": true }, "value": "{{release.title}}" },
     { "name": "Get started", "action": "click", "target": { "role": "button", "name": "Get Started", "visible": true }, "settle": 4000 },
 
-    { "name": "Audio files", "action": "upload", "target": { "css": "#AudioUploader" }, "files_from": "track_files", "settle": 4000, "timeout": 15000 },
+    { "name": "Audio files", "action": "upload", "target": { "css": "#AudioUploader" }, "files_from": "track_files", "wait_uploads": true, "settle": 4000, "timeout": 15000 },
     { "name": "License notice", "action": "click", "target": { "role": "button", "name": "I Understand", "visible": true }, "optional": true, "timeout": 20000 },
     { "name": "Next: artwork", "action": "click", "target": { "css": "a.next", "visible": true }, "settle": 2500 },
     { "name": "Artwork", "action": "upload", "target": { "css": "#ArtworkUploader" }, "files": "{{cover}}", "settle": 6000, "timeout": 15000 },
@@ -29,6 +29,7 @@
     { "name": "Primary artists", "action": "click", "target": { "role": "button", "name": "Add Artists", "visible": true }, "settle": 1500 },
     { "name": "Pick artist {{release.artist}}", "action": "click", "target": { "role": "button", "name": "{{release.artist}}", "visible": true } },
     { "name": "Confirm artists", "action": "click", "target": { "role": "button", "name": "Confirm", "visible": true }, "settle": 1500 },
+    { "name": "Reload so each credit shows its AI Contribution Type", "action": "reload", "settle": 2500 },
 
     { "for_each": "tracks", "steps": [
       { "name": "Track {{index}} edit", "action": "click", "target": { "role": "button", "name": "Edit Metadata", "nth": "{{index}}" }, "unless": "input[name=mixVersion]", "settle": 1500 },
@@ -62,9 +63,13 @@
     { "name": "Release date: find month", "action": "click_until", "target": { "css": "[aria-label='Next month']", "visible": true }, "until": "#dp-{{release.release_date}}" },
     { "name": "Release date {{release.release_date}}", "action": "click", "target": { "css": "#dp-{{release.release_date}}", "visible": true }, "settle": 800 },
     { "name": "Standard Distro (included, no extra cost)", "action": "check", "target": { "css": "#StandardDistro" }, "force": true, "value": "true" },
+    { "name": "Add-on: Release Protection (free)", "action": "tick", "text": "Release Protection", "optional": true, "report": true, "timeout": 5000, "settle": 800 },
     { "name": "Next: stores", "action": "click", "target": { "css": "a.next", "visible": true }, "settle": 4000 },
 
     { "name": "All standard stores", "action": "check", "target": { "css": "input#all[type=checkbox]" }, "force": true, "value": "true", "optional": true },
+    { "name": "Stores: YouTube Content ID & Shorts", "action": "tick", "text": "YouTube Content ID", "optional": true, "report": true, "timeout": 5000, "settle": 800 },
+    { "name": "Stores: AI Platforms", "action": "tick", "text": "AI Platforms", "optional": true, "report": true, "timeout": 5000, "settle": 800 },
+    { "name": "Stores: Audio Fingerprint", "action": "tick", "text": "Audio Fingerprint", "optional": true, "report": true, "timeout": 5000, "settle": 800 },
     { "name": "Next: review", "action": "click", "target": { "css": "a.next", "visible": true }, "settle": 4000 }
   ]
 }

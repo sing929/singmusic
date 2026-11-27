@@ -100,6 +100,43 @@ test('lists only packed, unsubmitted EPs and records a submission', async () => 
   rmSync(join(folder, 'submitted.json'));
 });
 
+// Ditto with a whole album: the tab freezes while it reads the files, then sends them one after another.
+// The upload step must survive the freeze and only finish once the last file has been sent.
+test('an upload step waits through a frozen page and every file upload', { timeout: 120000 }, async (t) => {
+  if (!cfg.chrome) return t.skip('Chrome not installed');
+  const sent = [];
+  const site = createServer((req, res) => {
+    if (req.method === 'POST') {
+      req.resume();
+      req.on('end', () => setTimeout(() => { sent.push(Date.now()); res.end('{}'); }, 1500));
+      return;
+    }
+    res.setHeader('content-type', 'text/html');
+    res.end(`<input type="file" id="AudioUploader" multiple><script>
+      AudioUploader.onchange = async (e) => {
+        const until = Date.now() + 7000; while (Date.now() < until) {}
+        for (const f of e.target.files) await fetch('/upload', { method: 'POST', body: f });
+        document.body.dataset.done = 'yes';
+      };</script>`);
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: cfg.chrome, headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${site.address().port}/`);
+    const map = { steps: [{ name: 'Audio files', action: 'upload', target: { css: '#AudioUploader' }, files_from: 'track_files', wait_uploads: true, quiet_ms: 2500 }] };
+    const files = ['01 - Wind (Jazz Version).wav', '02 - Wind (House Remix).wav'];
+    const result = await runMap(page, map, { track_files: files }, folder);
+    assert.equal(result.status, 'filled', JSON.stringify(result));
+    assert.equal(sent.length, 2);
+    assert.equal(await page.locator('body').getAttribute('data-done'), 'yes');
+  } finally {
+    await browser.close();
+    site.close();
+  }
+});
+
 test('fills the mock builder with the Ditto map and never submits', { timeout: 240000 }, async (t) => {
   if (!cfg.chrome) return t.skip('Chrome not installed');
   const { chromium } = await import('playwright-core');
@@ -110,7 +147,7 @@ test('fills the mock builder with the Ditto map and never submits', { timeout: 2
     const result = await runMap(page, loadMap('ditto'), formData(folder), folder);
     assert.equal(result.status, 'filled', JSON.stringify(result));
     // Only steps that are not needed here may be skipped (second title check, no secondary genre, no lyrics).
-    for (const name of result.skipped) assert.match(name, /review title|confirm title|Secondary genre|Track 2 lyrics/, name);
+    for (const name of result.skipped) assert.match(name, /review title|confirm title|Secondary genre|Track 2 lyrics/, name + ' / ' + JSON.stringify(result.missed));
     const value = (id) => page.locator('#' + id).inputValue();
     const chosen = (id) => page.locator(`.multiselect:has([id="${id}"]) .multiselect__single`).textContent();
     assert.equal(await value('title'), 'Summer Wind');
@@ -119,9 +156,13 @@ test('fills the mock builder with the Ditto map and never submits', { timeout: 2
     assert.equal(await chosen('primaryGenre.id'), 'Pop');
     assert.equal(await chosen('language.id'), 'Chinese (Mandarin)');
     assert.equal(await page.locator('#artist').textContent(), 'Boss Sing');
-    assert.equal(await page.locator('#AudioUploader').evaluate((el) => el.files.length), 2);
+    assert.equal(await page.locator('body').getAttribute('data-audio'), '2'); // the file input itself empties when the page reloads
     assert.equal(await page.locator('body').getAttribute('data-art'), 'cover.jpg');
     assert.equal(await page.locator('input[value=partially_ai]').isChecked(), true);
+    // Free add-on and store options the person always wants; paid add-ons stay off.
+    for (const id of ['protect', 'ytcid', 'fingerprint', 'metaai', 'otherai']) assert.equal(await page.locator('#' + id).isChecked(), true, id);
+    assert.equal(await page.locator('#charts').isChecked(), false);
+    assert.deepEqual(result.missed, []);
     const rows = await page.locator('#tracks > div[data-t]').evaluateAll((els) => els.map((e) => [e.dataset.t, e.dataset.v, e.dataset.l, e.dataset.c, e.dataset.ai]));
     const ai = JSON.stringify(['No AI', 'No AI', 'Fully AI', 'Partly AI']);
     assert.deepEqual(rows, [['Wind', 'Jazz Version', 'Hello wind', 'Boss Sing/Boss Sing/Boss Sing/Boss Sing', ai], ['Wind', 'House Remix', '', 'Boss Sing/Boss Sing/Boss Sing/Boss Sing', ai]]);
@@ -146,6 +187,23 @@ test('fills the mock builder with the Ditto map and never submits', { timeout: 2
     await browser.close();
   }
   assert.ok(existsSync(join(folder, 'metadata.json')));
+});
+
+test('without the reload Ditto shows no credit AI choice, so the map stops there instead of losing saves', { timeout: 120000 }, async (t) => {
+  if (!cfg.chrome) return t.skip('Chrome not installed');
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: cfg.chrome, headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(pathToFileURL(join(import.meta.dirname, 'mock-builder.html')).href);
+    const map = loadMap('ditto');
+    map.steps = map.steps.filter((s) => s.action !== 'reload');
+    const result = await runMap(page, map, formData(folder), folder);
+    assert.equal(result.status, 'stopped');
+    assert.match(result.stopped_at, /Track 1 composer AI/);
+  } finally {
+    await browser.close();
+  }
 });
 
 test('release ids, the releases list and build', { timeout: 60000 }, async () => {
@@ -191,7 +249,7 @@ test('upload builds when needed, then fills the form without submitting', { time
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${own.port}`);
     const page = browser.contexts()[0].pages().filter((p) => p.url().includes('mock-builder')).at(-1);
     assert.equal(await page.locator('#state').textContent(), 'draft');
-    assert.equal(await page.locator('#AudioUploader').evaluate((el) => el.files.length), 2);
+    assert.equal(await page.locator('body').getAttribute('data-audio'), '2'); // the file input itself empties when the page reloads
     await browser.close();
   } finally {
     // The upload Chrome was started by the helper and outlives it; close it for the test.

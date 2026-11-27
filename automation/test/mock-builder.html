@@ -58,10 +58,18 @@
     <div class="dp__menu" hidden><button type="button" aria-label="Next month">›</button><span id="month"></span><div id="cells"></div></div>
     <label><input type="radio" name="isPriorityDistro" id="PriorityDistro" value="true"> Priority Distro +$40</label>
     <label><input type="radio" name="isPriorityDistro" id="StandardDistro" value="false"> Standard Distro</label>
+    <h3>Exclusive add-ons</h3>
+    <div class="addon"><div><h4>Release Protection</h4><p>Free</p></div><input type="checkbox" id="protect"></div>
+    <div class="addon"><div><h4>Charts Registration UK / Ireland</h4><p>+$15</p></div><input type="checkbox" id="charts"></div>
     <a class="next" href="#">Next</a>
   </section>
   <section id="step-stores" hidden>
     <label><input type="checkbox" id="all"> Select All Stores</label>
+    <h3>Advanced Stores</h3>
+    <div class="store"><div><h4>YouTube Content ID &amp; Shorts</h4><p>Free</p></div><input type="checkbox" id="ytcid"></div>
+    <div class="store"><div><h4>Audio Fingerprinting</h4></div><input type="checkbox" id="fingerprint"></div>
+    <div class="group"><h4>AI Platforms</h4><p>AI platforms pay to license tracks.</p>
+      <label><input type="checkbox" id="metaai"> Meta AI</label> <label><input type="checkbox" id="otherai"> Other AI</label></div>
     <a class="next" href="#">Next</a>
   </section>
   <section id="step-review" hidden>
@@ -88,7 +96,23 @@
       $('#title-review').hidden = false;
       $('#confirm-title').onclick = () => { t.title = $('[name=confirmTitle]').value; $('#title-review').hidden = true; renderRows(); };
     }
+    // Like Ditto: the draft is kept on the server, so a reload comes back to the same step with the same answers.
+    // Each credit's "AI Contribution Type" only shows when the release's AI answer was saved before the page loaded.
+    const KEY = 'mock-ditto-draft';
+    let saved = null;
+    try { saved = performance.getEntriesByType('navigation')[0]?.type === 'reload' ? JSON.parse(sessionStorage.getItem(KEY)) : null; } catch {}
+    const aiAtLoad = saved?.ai || '';
+    const creditAi = /partially_ai|entirely_ai/.test(aiAtLoad);
+    window.addEventListener('beforeunload', () => {
+      const single = {};
+      document.querySelectorAll('#step-details > .multiselect').forEach((m) => { single[$('input', m).id] = $('.multiselect__single', m).textContent; });
+      try {
+        sessionStorage.setItem(KEY, JSON.stringify({ step, tracks, single, title: $('#title').value, copyright: $('#copyright').value, production: $('#production').value,
+          ai: $('[name=ai-contribution]:checked')?.value || '', artist: $('#artist').textContent, art: document.body.dataset.art || '', audio: document.body.dataset.audio || '' }));
+      } catch {}
+    });
     $('#AudioUploader').onchange = (e) => {
+      document.body.dataset.audio = e.target.files.length;
       [...e.target.files].forEach((f) => tracks.push({ title: f.name.replace(/\.\w+$/, ''), ai: {} }));
       $('#license').hidden = false;
       renderRows();
@@ -136,7 +160,7 @@
         ${dropdown('full-width')}
         <label><input type="checkbox" id="LyricsInputToggle${i}"> Add Lyrics?</label> <textarea name="lyrics" hidden></textarea>
         <label><input type="checkbox" id="ExplicitLyricsToggle${i}"> Explicit</label>
-        ${['Composer', 'Songwriter', 'Producer', 'Performer'].map((r, k) => `<div>${r} <input name="contributors.${k}.name" placeholder="Name">${dropdown('')}${k ? `<div class="multiselect" data-options="Lyricist|Producer|Lead Vocals"><span class="multiselect__single"></span><input class="multiselect__input" id="contributors[${k}]Roles"></div>` : ''}</div>`).join('')}
+        ${['Composer', 'Songwriter', 'Producer', 'Performer'].map((r, k) => `<div>${r} <input name="contributors.${k}.name" placeholder="Name">${creditAi ? dropdown('') : ''}${k ? `<div class="multiselect" data-options="Lyricist|Producer|Lead Vocals"><span class="multiselect__single"></span><input class="multiselect__input" id="contributors[${k}]Roles"></div>` : ''}</div>`).join('')}
         <button type="button" class="save">Save Metadata</button>`;
       $('#tracks').children[i].after(ed);
       $(`#LyricsInputToggle${i}`, ed).onchange = (e) => { $('[name=lyrics]', ed).hidden = !e.target.checked; };
@@ -146,6 +170,9 @@
       });
       ed.querySelectorAll('.multiselect').forEach((m) => { const input = $('input', m); m.onclick = () => input.focus(); input.onkeydown = (e) => { if (e.key === 'Enter') { $('.multiselect__single', m).textContent = input.value; input.value = ''; } }; });
       $('.save', ed).onclick = () => {
+        // Like Ditto's 422: every credit must declare its AI use, otherwise nothing is saved.
+        const aiPicked = [...ed.querySelectorAll('.dropdown:not(.full-width) .dropdown-toggle')].map((a) => a.textContent);
+        if (aiPicked.length !== 4 || aiPicked.includes('AI Contribution Type')) { ed.dataset.error = 'Please declare whether this contributor used AI.'; return; }
         t.title = $('[name=title]', ed).value;
         t.version = $('[name=mixVersion]', ed).value;
         t.lyrics = $(`#LyricsInputToggle${i}`, ed).checked ? $('[name=lyrics]', ed).value : '';
@@ -168,6 +195,18 @@
     }
     $('#date').onclick = () => { $('.dp__menu').hidden = !$('.dp__menu').hidden; renderMonth(); };
     $('[aria-label="Next month"]').onclick = () => { month = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1)); renderMonth(); };
+
+    if (saved) {
+      tracks.push(...saved.tracks);
+      Object.entries(saved.single).forEach(([id, v]) => { $('.multiselect__single', document.getElementById(id).parentElement).textContent = v; });
+      ['title', 'copyright', 'production'].forEach((id) => { $('#' + id).value = saved[id]; });
+      if (saved.ai) $(`[name=ai-contribution][value=${saved.ai}]`).checked = true;
+      $('#artist').textContent = saved.artist;
+      if (saved.art) document.body.dataset.art = saved.art;
+      if (saved.audio) document.body.dataset.audio = saved.audio;
+      renderRows();
+      show(saved.step);
+    }
   </script>
 </body>
 </html>
