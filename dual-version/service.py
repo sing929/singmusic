@@ -10,7 +10,7 @@ import kid_voice
 import dj_tools
 import release_pack
 from generation_controls import RELEASE, VERSION, CONTROL_VERSION, DEFAULT_STRENGTH, LEGACY_INSTRUCTIONS, validate_controls, text_field, build_caption, effective_controls, output_name
-from generation_controls import MAX_VERSIONS, LEGACY_VERSIONS, LETTERS, version_count, text_list, default_styles
+from generation_controls import MAX_VERSIONS, LEGACY_VERSIONS, LEGACY_LENGTHS, LETTERS, version_count, text_list, default_styles, pad_versions
 from generation_controls import SUITE, SMART_FIELDS, apply_smart_defaults, validate_suite
 from generation_controls import ALL_STYLES, MAX_SONG_JOBS, version_letter
 
@@ -58,9 +58,8 @@ def stored_voice(value,inherit=False):
 
 def versioned_track(t):
     """Per-song version styles ('' follows the shared style); style / style_b stay their A and B entries.
-    Ten styles saved before v1.6.0 gain K–T following the shared styles."""
-    styles=t.get('styles')
-    if isinstance(styles,list) and len(styles)==LEGACY_VERSIONS:styles=styles+['']*(MAX_VERSIONS-LEGACY_VERSIONS)
+    10 or 20 styles saved by an older version gain the later letters following the shared styles."""
+    styles=pad_versions(t.get('styles'),'')
     if not (isinstance(styles,list) and len(styles)==MAX_VERSIONS):styles=['']*MAX_VERSIONS
     return {**t,'styles':[t.get('style',''),t.get('style_b',''),*styles[2:]],'version_count':t.get('version_count'),'voice_swap':stored_voice(t.get('voice_swap'),True),
         'speed_variants':t.get('speed_variants') if isinstance(t.get('speed_variants'),bool) else None,
@@ -74,9 +73,12 @@ def wake_workers():WAKE.set();EFFECTS_WAKE.set()
 def adjust_history(meta):
     return meta.get('adjust_history') or ([meta['adjust']] if meta.get('adjust') else [])
 
+RERENDER_LABEL='HQ'
+
 def job_output_name(meta):
     labels=([voice_swap.LABEL] if meta.get('voice') else [])+([kid_voice.LABEL] if meta.get('kid') else [])+([meta['suite_label']] if meta.get('suite_label') else [])
-    changes=', '.join(filter(None,labels+[audio_adjust.label(a) for a in adjust_history(meta)]+[dj_tools.label(e) for e in meta.get('dj_history',[])]))
+    changes=', '.join(filter(None,labels+[audio_adjust.label(a) for a in adjust_history(meta)]+[dj_tools.label(e) for e in meta.get('dj_history',[])]
+        +([RERENDER_LABEL] if meta.get('rerender') else [])))
     return output_name(meta.get('style',''),meta['title']+(f' ({changes})' if changes else ''))
 
 def result_file(directory,result,kind,suffixes=('.wav','.mp3')):
@@ -103,6 +105,8 @@ def public_job(directory):
         value['notice']=result.get('notice','')
         if value.get('voice') and value.get('kind')!='adjust':value['voice_info']=voice_swap.summary(read(directory/'voice-swap.json'))
         if value.get('kid') and not value.get('kind'):value['kid_info']=kid_voice.summary(read(directory/'kid-voice.json'))
+        if not value.get('kind') and value.get('engine')=='yue2':
+            value['render']={'steps':render_steps(value),'can_rerender':(directory/'yue2-replay.json').is_file()}
         if value.get('kind') in ('dj','mix','suite'):value['effect_info']=read(directory/f'{value["kind"]}.json',{})
     return value
 
@@ -126,11 +130,11 @@ def settings():
     try:value['suite']=validate_suite(value.get('suite'))
     except ValueError:value['suite']=validate_suite({})
     styles=value.get('styles')
-    # Ten versions saved before v1.6.0 keep their styles; K–T start on unused presets.
-    if isinstance(styles,list) and len(styles)==LEGACY_VERSIONS and all(isinstance(s,str) for s in styles):styles=default_styles(*styles)
+    # 10 or 20 versions saved by an older version keep their styles; the later letters start on unused presets.
+    if isinstance(styles,list) and len(styles) in LEGACY_LENGTHS and all(isinstance(s,str) for s in styles):styles=default_styles(*styles)
     if not (isinstance(styles,list) and len(styles)==MAX_VERSIONS):styles=default_styles(str(value['style']),str(value['style_b']))
     notes=value.get('version_instructions')
-    if isinstance(notes,list) and len(notes)==LEGACY_VERSIONS:notes=notes+['']*(MAX_VERSIONS-LEGACY_VERSIONS)
+    notes=pad_versions(notes,'')
     if not (isinstance(notes,list) and len(notes)==MAX_VERSIONS):notes=['']*MAX_VERSIONS
     value['styles']=[value['style'],value['style_b'],*styles[2:]]
     value['version_instructions']=[value['instructions_a'],value['instructions_b'],*notes[2:]]
@@ -294,6 +298,53 @@ def create_adjustment(identifier,payload):
     if not audio_adjust.changes_anything(adjust):raise ValueError('请至少调整变调、速度或混响中的一项。')
     with LOCK:target=queue_adjustment(identifier,adjust)
     EFFECTS_WAKE.set()
+    return public_job(target)
+
+def render_steps(meta):
+    """Flow-matching steps a generated work was rendered with (its re-render target when it has one)."""
+    from yue2_engine import PROFILES
+    if meta.get('rerender'):return meta['rerender']['steps']
+    return PROFILES.get(meta.get('config',{}).get('profile','quality'),PROFILES['quality'])
+
+def create_rerender(identifier,payload):
+    """Queue a finer render of a finished YuE2 work from its own semantic stream: the same composition,
+    melody and lyrics, rendered again with more steps (and optionally fresh noise), on the YuE2 queue.
+    The original work stays untouched."""
+    from yue2_engine import PROFILES
+    profile=payload.get('profile','quality')
+    if profile not in ('balanced','quality'):raise ValueError('重新渲染只能选择“均衡”或“质量优先”。')
+    seed_mode=payload.get('seed','same')
+    if seed_mode not in ('same','new'):raise ValueError('随机种子设置无效。')
+    steps=PROFILES[profile]
+    with LOCK:
+        parent,_,_=finished_work(identifier,'高质量重新渲染')
+        directory=JOBS/parent['id']
+        if parent.get('kind') or parent.get('engine')!='yue2':raise ValueError('只有 YuE2 生成的作品可以重新渲染；变调变速、DJ 与串烧请对原作品操作后再处理。')
+        replay=read(directory/'yue2-replay.json')
+        if not replay or not str(replay.get('semantic_tokens','')).strip():raise ValueError('这首作品没有保存生成记录，无法重新渲染。')
+        if seed_mode=='same' and steps<=render_steps(parent):raise ValueError(f'这首作品已是 {render_steps(parent)} 步，请选择更高质量或换一种细节。')
+        config=read(directory/'config.json')
+        if not config or not Path(config.get('source','')).is_file():raise ValueError('找不到这首歌导入的原曲，无法重新渲染。')
+        queue_room()
+        seed=int(replay.get('seed',0)) if seed_mode=='same' else secrets.randbelow(2**31-1)
+        rerender={'from':parent['id'],'profile':profile,'steps':steps,'seed':seed,'seed_mode':seed_mode}
+        identifier=uuid.uuid4().hex
+        meta={k:parent[k] for k in ('engine','track_id','title','style','mode','adjust','voice','kid','smart_defaults','duration','start',
+            'variant','pair_id','group_id','suite_label') if k in parent}
+        meta.update(id=identifier,group_id=parent.get('group_id') or parent.get('pair_id') or parent['id'],speed_variants=False,
+            rerender=rerender,state='queued',created_at=time.time(),attempt=0,max_attempts=2,
+            queue_order=max([time.time()]+[j.get('queue_order',j['created_at']) for j in jobs()])+.001)
+        meta['output_name']=job_output_name(meta)
+        # Same source, section, lyrics, mode and pair as the parent, so engine.reuse_analysis copies its
+        # lyrics, melody and stems instead of separating and recognizing again.
+        config={**config,'profile':profile,'speed_variants':False,'reuse_from':parent['id'],'rerender':rerender,
+            'output_name':meta['output_name'],'app_version':VERSION}
+        config.pop('suite_id',None);config.pop('suite_part',None)
+        meta['config']={k:v for k,v in config.items() if k!='source'}
+        target=JOBS/identifier;target.mkdir()
+        save(target/'rerender-replay.json',replay)
+        save(target/'config.json',config);save(target/'job.json',meta)
+    WAKE.set()
     return public_job(target)
 
 def finished_work(identifier,purpose):
@@ -505,6 +556,30 @@ def cancel(identifier):
 COVER_LOCK=threading.Lock()
 SUBMITTED_FIELDS=('notes','upc')
 
+# Send to Ditto (singmusic\Send to Ditto.bat, outside the app): builds the release folder in the person's
+# Ditto format and fills Ditto's Release Builder up to Review in its own window; it never presses
+# Complete release. Ticked works go as exactly those tracks (no speed versions, no 伴奏 / Vocals);
+# an album goes as its own built pack.
+DITTO_BAT=Path(os.environ.get('SING_DITTO_BAT',str(Path.home()/'singmusic'/'Send to Ditto.bat')))
+
+def open_ditto(args):
+    if not DITTO_BAT.is_file():raise ValueError(f'找不到 Send to Ditto：{DITTO_BAT}')
+    subprocess.Popen(['cmd.exe','/c',str(DITTO_BAT),*args],cwd=str(DITTO_BAT.parent),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
+
+def send_to_ditto(payload):
+    ids=payload.get('job_ids')
+    if not isinstance(ids,list) or not 1<=len(ids)<=release_pack.MAX_TRACKS or len(set(ids))!=len(ids):
+        raise ValueError(f'请勾选 1–{release_pack.MAX_TRACKS} 个作品。')
+    with LOCK:
+        for job_id in ids:
+            if not isinstance(job_id,str) or not re.fullmatch('[0-9a-f]{32}',job_id):raise ValueError('作品编号无效。')
+            meta=read(JOBS/job_id/'job.json')
+            if not meta or meta.get('state')!='completed' or meta.get('hidden'):raise ValueError('只能发送已完成、未删除的作品。')
+            if not result_file(JOBS/job_id,read(JOBS/job_id/'result.json',{}),'result',('.wav',)):
+                raise ValueError(f'“{meta.get("output_name") or meta.get("title")}”没有 WAV 文件，Ditto 需要 WAV。')
+    open_ditto(['--jobs',','.join(ids)])
+    return {'ok':True,'job_ids':ids}
+
 def release_path(identifier):
     if not isinstance(identifier,str) or not re.fullmatch('[0-9a-f]{32}',identifier):raise ValueError('找不到这个发行。')
     return DATA/'releases'/identifier
@@ -685,6 +760,12 @@ def release_action(identifier,action,payload):
             if not folder.is_dir():raise ValueError('还没有生成发行包。')
             try:os.startfile(folder)
             except (AttributeError,OSError):raise ValueError('无法在这台电脑上打开文件夹，请手动打开：'+str(folder)) from None
+        elif action=='ditto':
+            if release.get('distributor')!='ditto':raise ValueError('这个发行选的是其他平台；改成 Ditto Music 并重新生成发行包后再发送。')
+            if release.get('status')=='submitted':raise ValueError('这个发行已标记为已提交，不会再次上传。')
+            folder=release_path(identifier)/'pack'
+            if release.get('status')!='ready' or not (folder/'metadata.json').is_file():raise ValueError('请先生成发行包（资料改动后需重新生成），再发送到 Ditto。')
+            open_ditto(['--pack',str(folder)])
         elif action=='submitted':
             if release.get('status')!='ready':raise ValueError('请先生成发行包，在平台网站提交后再标记。')
             release=release_pack.apply(release,{k:payload[k] for k in SUBMITTED_FIELDS if k in payload})
@@ -727,7 +808,7 @@ class Handler(server.Handler):
                 values=[public_track(SAMPLE)]+[public_track(t) for p in TRACKS.iterdir() if (t:=read(p/'track.json'))]
                 from yue2_engine import available
                 self.json({'token':TOKEN,'tracks':values,'jobs':jobs(),'running':RUNNING,'engines':{'ace':True,'yue2':available(),'voice':voice_swap.available()},'settings':settings(),'release':RELEASE,
-                    'releases':public_releases(),'release_options':release_options(),'release_settings':release_settings()},head=head)
+                    'releases':public_releases(),'release_options':release_options(),'release_settings':release_settings(),'ditto':DITTO_BAT.is_file()},head=head)
             return
         match=re.fullmatch(r'/releases/([0-9a-f]{32})/cover\.jpg',route)
         if match:
@@ -857,18 +938,20 @@ class Handler(server.Handler):
             if route=='/api/batch':self.json(create_batch(payload),201);return
             if route=='/api/jobs':self.json(create_job(payload),201);return
             if route=='/api/mix':self.json(create_mix(payload),201);return
+            if route=='/api/ditto/send':self.json(send_to_ditto(payload));return
             if route=='/api/releases':self.json(create_release(payload),201);return
             if route=='/api/release-settings':self.json(save_release_settings(payload));return
-            match=re.fullmatch(r'/api/releases/([0-9a-f]{32})(?:/(tracks|cover|build|open|submitted|reopen|remove|restore))?',route)
+            match=re.fullmatch(r'/api/releases/([0-9a-f]{32})(?:/(tracks|cover|build|open|ditto|submitted|reopen|remove|restore))?',route)
             if match:
                 if not match[2]:self.json(update_release(match[1],payload));return
                 if match[2]=='tracks':self.json(add_release_tracks(match[1],payload.get('job_ids')));return
                 self.json(release_action(match[1],match[2],payload));return
             if route=='/api/queue/remove':self.json({'jobs':change_jobs(payload.get('ids'),'remove')});return
-            match=re.fullmatch(r'/api/jobs/([0-9a-f]{32})/(cancel|retry|remove|restore|favorite|adjust|dj)',route)
+            match=re.fullmatch(r'/api/jobs/([0-9a-f]{32})/(cancel|retry|remove|restore|favorite|adjust|dj|rerender)',route)
             if match:
                 if match[2] in ('remove','restore','favorite'):self.json(change_jobs([match[1]],match[2])[0]);return
                 if match[2]=='cancel':self.json(cancel(match[1]));return
+                if match[2]=='rerender':self.json(create_rerender(match[1],payload),201);return
                 if match[2]=='adjust':self.json(create_adjustment(match[1],payload),201);return
                 if match[2]=='dj':self.json(create_dj(match[1],payload),201);return
                 with LOCK:

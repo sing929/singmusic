@@ -19,6 +19,8 @@
 !/dual-version/asr_worker.py
 !/dual-version/asr-paths.example.json
 !/dual-version/test_backend.py
+!/dual-version/test_rerender.py
+!/dual-version/test_ditto_send.py
 !/dual-version/test_controls.py
 !/dual-version/benchmark_controls.py
 !/dual-version/deploy-release.ps1
@@ -60,6 +62,10 @@
 !/dual-version/VALIDATION-v1.8.0.json
 !/dual-version/VALIDATION-v1.8.1.json
 !/dual-version/VALIDATION-v1.8.2.json
+!/dual-version/VALIDATION-v1.8.3.json
+!/dual-version/VALIDATION-v1.8.4.json
+!/dual-version/VALIDATION-v1.8.5.json
+!/dual-version/VALIDATION-v1.8.6.json
 !/automation/
 /automation/*
 !/automation/README.md

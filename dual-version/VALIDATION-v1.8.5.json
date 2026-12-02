@@ -1,0 +1,50 @@
+{
+  "version": "1.8.5",
+  "real_local_inference": false,
+  "subjective_listening_verified": false,
+  "passed": false,
+  "dev_checks_passed": true,
+  "required_benchmarks": [
+    "adjust",
+    "voice",
+    "variety"
+  ],
+  "test_machine": "DESKTOP-L0BCUM2 (i9-10900KF + RTX 2060 6 GB), Vulkan, yue2.cpp 892b9b0; not the RTX 5070 app PC.",
+  "frontend_build": true,
+  "packaging_tests": 4,
+  "regressions_run_this_version": {
+    "adjust_regressions": 8,
+    "all_styles_regressions": 8,
+    "backend_regressions": 9,
+    "control_regressions": 6,
+    "dj_regressions": 6,
+    "instrumental_regressions": 6,
+    "kid_voice_regressions": 4,
+    "release_regressions": 8,
+    "rerender_regressions": 6,
+    "speed_variant_regressions": 7,
+    "style_regressions": 7,
+    "suite_regressions": 4,
+    "versions_regressions": 6,
+    "voice_regressions": 9
+  },
+  "regressions_total": 94,
+  "not_done": [
+    "Listening to generated works",
+    "RTX 5070 app PC benchmarks: adjust, voice, variety"
+  ],
+  "changes_since_1_8_4": "Up to 30 versions per song (MAX_VERSIONS 30, letters A-AD, 30 default styles); 10- or 20-entry saved settings padded to 30; the interface reads its limit from styles.json defaults.",
+  "ui_checks": [
+    "Staged copy with saved 20-entry settings: state returns 30 styles, 30 notes, 30 voice switches",
+    "Versions-per-song menu offers 1-30; choosing 30 shows 30 style pickers with 30 distinct styles and saves version_count 30",
+    "Confirm dialog: 1 song -> 30 full versions; queue received 30 jobs A..AD with 30 styles (removed before generating, queue paused)"
+  ],
+  "deployed": {
+    "at": "2026-11-27T19:45",
+    "from": "1.2.0",
+    "how": "deploy-release.ps1 -AcceptUnvalidated, at the user explicit request before listening validation",
+    "metadata_files_unchanged": 160,
+    "checks": "state reports 1.8.5; 26 tracks and 134 works intact; YuE2 available; settings padded to 30; versions menu offers 1-30; no server errors or console errors"
+  },
+  "deploy_script_fixes": "JSON read as UTF-8 under Windows PowerShell 5.1 (Chinese release.json / job.json failed to parse); report encoding utf8NoBOM -> UTF8 (5.1 has no utf8NoBOM); -AcceptUnvalidated switch recorded in the deployment report."
+}

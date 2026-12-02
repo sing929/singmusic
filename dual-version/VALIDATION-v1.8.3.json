@@ -1,0 +1,57 @@
+{
+  "version": "1.8.3",
+  "real_local_inference": true,
+  "subjective_listening_verified": false,
+  "passed": false,
+  "dev_checks_passed": true,
+  "required_benchmarks": [
+    "adjust",
+    "voice",
+    "variety"
+  ],
+  "test_machine": "DESKTOP-L0BCUM2 (i9-10900KF + RTX 2060 6 GB, driver 536.23), Vulkan backend as forced by yue2_engine.py; not the RTX 5070 app PC.",
+  "engine": {
+    "old": "yue2.cpp 9b6e9bceb8cba6d486b4a6d609db6c8ff0bc4f01 (runtime/)",
+    "new": "yue2.cpp 892b9b0311512a1c45e42d6403881d17a991b87c (runtime-892b9b0/), taken from resources/yue2-cpp of YuE2-Studio-5.0.0-portable-windows-x64.zip, sha256 054b521bff77b2dc3b54afcf933b4724303f323bcd0bcbd7267cd7af52b727fe, matching the release SHA256SUMS.txt; yue-server.exe carries no Authenticode signature",
+    "new_transcriber": "SheetSage2-Q8_0.gguf (sha256 95d8fa87...611e) with MERT-v2-FullSong-Q8_0.gguf (sha256 35a6032e...b8ef) beside it, Serveurperso/YuE2-GGUF revision e630f2b8, both matching the Hugging Face LFS sha256",
+    "unchanged_models": "YuE2-3B-Q5_K_M.gguf, YuE2-Vae-F32.gguf"
+  },
+  "frontend_build": true,
+  "packaging_tests": 4,
+  "regressions_run_this_version": {
+    "adjust_regressions": 8,
+    "all_styles_regressions": 8,
+    "backend_regressions": "7 of 9 pass, including the new test_09_engine_selection; test_01 and test_02 fail with HTTP 500 on batch import identically on the unchanged code on this PC",
+    "control_regressions": 6,
+    "dj_regressions": 6,
+    "instrumental_regressions": 6,
+    "kid_voice_regressions": 4,
+    "release_regressions": 8,
+    "speed_variant_regressions": 7,
+    "style_regressions": 7,
+    "suite_regressions": 4,
+    "versions_regressions": 5,
+    "voice_regressions": 9
+  },
+  "benchmark_styles_same_source_seed_score": {
+    "note": "fishin-30s sample, seed 20260929, strength 75 (CFG 1.6), fast 6 steps, both engines given the same score (sha256 fb1f1994...). All six runs passed: 29.999 s, 48 kHz stereo, finite, non-silent, WAV and MP3, style preset in request and replay.",
+    "old_seconds": {"Phonk (incl. transcription)": 48.91, "Hardstyle": 31.45, "Hardtekk": 30.92},
+    "new_seconds": {"Phonk": 49.04, "Hardstyle": 49.01, "Hardtekk": 48.51},
+    "old_rms": {"Phonk": 0.1572, "Hardstyle": 0.2046, "Hardtekk": 0.2077},
+    "new_rms": {"Phonk": 0.1426, "Hardstyle": 0.1760, "Hardtekk": 0.1784},
+    "stage_times_hardstyle_ms": {
+      "old": {"semantic_prefill": 1912, "semantic": 10700, "nar": 14814, "vae": 1286},
+      "new": {"semantic_prefill": 3866, "semantic": 12600, "nar": 15477, "vae": 15736}
+    },
+    "finding": "The new engine is about 1.6x slower per 30 s song on this card, almost all in the VAE decode (about 1.3 s to 15.7 s, every run, VAE graph 571 to 495 nodes). This matches upstream commit 'vae: run the conv1d as an implicit GEMM' (2026-11-17, made for Metal). Not measured on the RTX 5070."
+  },
+  "transcription": "New engine /transcribe on fishin-30s: 13.5 s, score has the same structure as the old one (38 lines, 32 bars, M:2/4, L:1/16, Q:1/4=88, K:Bb) with different notes (sha256 a261e995...). Existing works keep their cached melody.abc.",
+  "not_done": [
+    "Listening to the old and new outputs side by side",
+    "A song longer than 2 minutes to hear the new chunk crossfade",
+    "Running the new engine on the RTX 5070 app PC, and benchmark_adjust / benchmark_voice / benchmark_variety there",
+    "Deploying v1.8.3"
+  ],
+  "engine_decision": "User chose the new engine as the default on 2026-11-27, accepting the VAE slowdown on the RTX 2060.",
+  "changes_since_1_8_2": "yue2_engine.py picks the newest complete engine (runtime-892b9b0 with SheetSage2-Q8_0 + MERT-v2-FullSong-Q8_0, else runtime with SheetSage2-Q5_K_M); SING_YUE2_RUNTIME forces one; generation.json records engine_commit and transcriber."
+}

@@ -1,5 +1,35 @@
 # 更新记录
 
+## 1.8.6 — 2026-11-27
+
+- 问题：用户找不到把编辑好的歌上传到 Ditto 的按钮，并要求只上传当前选中的歌，不再自动做成不同速度的版本。原因：“发送到 Ditto”按钮是 2026-11-13 直接补丁到安装目录的（`service.py` 的 `/api/ditto/send` 与 `frontend/assets/send-to-ditto.js`），不在源码里，v1.8.5 安装时被覆盖；而按钮默认走 15 首格式（原曲 + 4 个变速、伴奏 + 4 个变速、人声 + 4 个变速）。
+- 按钮改为源码的一部分：“我的作品”新增“发送到 Ditto”勾选模式（与 DJ 串烧相同的勾选方式，二者互斥），勾 1–20 个完成的 WAV 作品后发送；`POST /api/ditto/send {job_ids}` 校验后用 `--jobs` 打开 `singmusic\Send to Ditto.bat`（`SING_DITTO_BAT` 可改路径）。“发行上架”里平台为 Ditto、发行包已生成的发行新增“发送到 Ditto”（`POST /api/releases/<id>/ditto`，用 `--pack`）；`/api/state` 返回 `ditto` 表示能否找到 Send to Ditto。
+- `workflow/song_to_ep.py`（本机流程，不入 Git）：`--jobs` 只用勾选的作品，每个一首，不做变速版本、不拆伴奏 / 人声，Mix version 留空，同一首歌的多个版本才用风格名区分；`--pack` 复制发行包后只换 AI 封面；“made with”写当前应用版本。原 15 首格式在不带参数双击 Send to Ditto 时保持不变。
+- 测试：新增 `test_ditto_send.py` 4 项（勾选顺序、未完成 / 已删除 / 无 WAV / 重复 / 超量拒绝、找不到启动器、发行包状态与平台检查），共 98 项全过；独立副本用替代启动器实测两种按钮的参数，脚本在临时文件夹实测单曲、同曲两个版本与发行包三种情况。
+
+## 1.8.5 — 2026-11-27
+
+- 问题：用户要一次生成 30 个不同风格的版本，但应用没有这个选项。原因有两层：本机实际安装的应用仍是 v1.2.0（只有版本 A / B，`data/settings.json` 只有 `style` / `style_b`），多版本功能从 v1.5 起只在源码里、从未部署；而源码的上限是 20（`MAX_VERSIONS`、20 个字母的 `LETTERS`、`styles.json` 的 20 个默认风格、前端写死的 20）。
+- `MAX_VERSIONS` 改为 30；`LETTERS` 由 `version_letter` 生成（A–Z、AA–AD）；`styles.json` 默认风格增加 Trap、Hip-hop、Reggaeton、Bossa Nova、中国风、J-pop、Techno、Afrobeats、Blues、Ambient 共 30 个，`generation_controls` 启动时检查默认风格数量与上限一致且互不相同。
+- 旧设置迁移：新的 `pad_versions` 把 10 或 20 项的风格、补充要求、逐首风格与换声开关补齐到 30 项（风格用未用过的默认风格，补充要求为空，换声为关；20 个全开的换声开关保持全开，避免“全部风格”换声被悄悄关闭）。
+- 前端：`maxVersions` 取 `catalog.defaults.length`，版本数量选项、风格选择、换声开关、组曲超限检查与说明文字都跟随它。README 同步为 1–30。
+- `deploy-release.ps1`：Windows PowerShell 5.1 读取 JSON 时改为 UTF-8（中文的 `release.json` 与作品 `job.json` 以前会解析失败，在中文系统上无法部署）；部署报告的 `utf8NoBOM` 在 5.1 不存在，改为 `UTF8`；新增 `-AcceptUnvalidated`，只在用户明确要求时在验收前安装，报告记录 `validation_passed` 与 `accepted_unvalidated`。本机应用已按用户要求从 v1.2.0 安装到 v1.8.5（备份、原有 160 个元数据文件不变）。
+- 测试：`test_versions.py` 等改为 30，新增 20 项旧设置迁移测试，共 94 项全过；独立副本里实测：旧的 20 项设置自动变为 30 项，界面选 30 个版本出现 30 个各不相同的风格选择，确认对话框“1 首 → 30 个完整版本”，队列收到 30 个任务（A … AD，30 种风格，名称如 “Ambient Stage Test”），随后移除未生成。
+
+## 1.8.4 — 2026-11-27
+
+- 高质量重新渲染（`POST /api/jobs/<id>/rerender`，`{"profile":"balanced|quality","seed":"same|new"}`）：完成的 YuE2 作品（不是变调变速、DJ、串烧或组曲）用自己的 `yue2-replay.json` 里的 `semantic_tokens` 重新渲染。新任务走 YuE2 队列，复制原作品的配置并设 `reuse_from`，所以歌词、旋律与分离结果直接复用；`yue2_engine.rerender` 把原回放请求连同语义编码发给引擎，只改 `steps` 与 `seed`，引擎跳过作曲与语义阶段。换声、童声、混响照原设置处理。新作品带 `rerender`（来源、步数、种子），名称末尾加 `HQ`，不自动生成变速版本，不继承收藏。原作品已是同样步数时“同一细节”会被拒绝，须选“换一种细节”。
+- 界面：作品卡片显示生成步数，并有“高质量重渲染”按钮与对话框（质量、声音细节、新作品名称）；同一首歌有收藏的低于 32 步的版本时，出现“高质量重渲染收藏的版本”一次全部加入。重新渲染的作品显示“高质量”标记与来源。
+- 修复：`lyrics.py` 在读取 `asr-paths.json` 之前没有容错，这台电脑没有该文件时导入歌曲返回 500，`test_backend.py` 的导入与批量测试因此失败；自动歌词识别也会让整首任务失败。现在读取失败按“识别不可用”处理并继续。`deploy-release.ps1` 的文件清单加入 `lyrics.py`（以前不会随更新部署）。
+- 实测（RTX 2060，Vulkan，新引擎 892b9b0，30 秒样本）：速度优先 6 步草稿 63 秒；重新渲染到 32 步 99 秒（日志无 `[AR]` 阶段，复用原作品分析，语义编码、乐谱与种子与草稿完全相同）；直接质量优先生成 147 秒。新增 `test_rerender.py` 6 项。尚未试听。
+
+## 1.8.3 — 2026-11-27
+
+- YuE2 引擎可更新到 yue2.cpp `892b9b0`（YuE2 Studio 5.0.0 固定并测试过的版本，取自其便携包的 `resources/yue2-cpp`，校验和与发布页一致）：长歌分段交叠淡入淡出、乐谱唱不出时自动重试（`plan_retries` 默认 2）、计算出错时报错而不是输出静音、VAE 显存不足时自动缩小分块、Windows UTF-8 路径、请求体上限 2 GiB。新运行时放在 `local-test\yue2\runtime-892b9b0`，与旧 `runtime` 并存。
+- 旋律识别改为 `SheetSage2-Q8_0.gguf` 加同目录的 `MERT-v2-FullSong-Q8_0.gguf`（上游已把单文件拆成两个，并去掉 Q5_K_M）。已有作品保存的 `melody.abc` 不重新识别。
+- `yue2_engine.py`：自动使用最新的完整引擎，文件不全时沿用旧引擎；`SING_YUE2_RUNTIME=runtime` 或 `runtime-892b9b0` 可强制选择；`generation.json` 记录 `engine_commit` 与 `transcriber`。新增 `test_backend.py` 的引擎选择测试。
+- 实测（RTX 2060，Vulkan，同源、同种子、同乐谱）：三种风格新旧引擎都通过；新引擎每首 30 秒约慢 1.6 倍，几乎全在 VAE 解码（约 1.3 秒 → 15.7 秒）。尚未试听，尚未在 RTX 5070 应用电脑实测，见 `dual-version/VALIDATION-v1.8.3.json`。
+
 ## 1.8.2 — 2026-10-29
 
 - 版本改用数字显示：界面上的版本一律写作“版本 1、2、3 …”（原为 A、B、C …），包括每首版本数量选项、各版本目标风格、补充要求、换声勾选与说明、逐首风格、自定义风格对话框、确认对话框、生成队列、“我的作品”卡片与 DJ / 变调变速标签、发行“加入作品”对话框和读屏标签。后端仍按字母保存（`variant`、`LETTERS`、`version_letter` 与换声设置不变），已有作品与设置照常读取；界面用 `variantNumber` 换算（A = 1 … Z = 26、AA = 27），并按数字排序。

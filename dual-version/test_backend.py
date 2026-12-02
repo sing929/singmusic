@@ -188,6 +188,32 @@ if c['caption']=='hold':time.sleep(90)
         self.assertIn('male vocals',captured[0]['style']);self.assertIn('warm, mellow',captured[0]['style'])
         self.assertNotIn('semantic',captured[0]);self.assertEqual(captured[0]['duration'],30)
 
+    def test_09_engine_selection(self):
+        import tempfile,yue2_engine
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home=Path(temp)
+            def touch(*names):
+                for name in names:(home/name).parent.mkdir(parents=True,exist_ok=True);(home/name).write_bytes(b'x')
+            touch('runtime/yue-server.exe','runtime/ggml-vulkan.dll','models/YuE2-3B-Q5_K_M.gguf','models/YuE2-Vae-F32.gguf','models/SheetSage2-Q5_K_M.gguf')
+            (home/'runtime/runtime.json').write_text('{"commit":"old"}')
+            with patch.object(yue2_engine,'HOME',home),patch.object(yue2_engine,'MODELS',home/'models'),patch.dict('os.environ',{},clear=False):
+                os.environ.pop('SING_YUE2_RUNTIME',None)
+                self.assertEqual(yue2_engine.engine()['commit'],'old')
+                # The new runtime without the MERT beside its transcriber is not complete, so the old one stays in use.
+                touch('runtime-892b9b0/yue-server.exe','runtime-892b9b0/ggml-vulkan.dll','models/SheetSage2-Q8_0.gguf')
+                (home/'runtime-892b9b0/runtime.json').write_text('﻿{"commit":"892b9b0"}',encoding='utf-8')
+                self.assertEqual(yue2_engine.engine()['runtime'],'runtime')
+                touch('models/MERT-v2-FullSong-Q8_0.gguf')
+                chosen=yue2_engine.engine()
+                self.assertEqual((chosen['runtime'],chosen['commit'],chosen['transcriber']),('runtime-892b9b0','892b9b0','SheetSage2-Q8_0.gguf'))
+                self.assertTrue(yue2_engine.available())
+                os.environ['SING_YUE2_RUNTIME']='runtime'
+                self.assertEqual(yue2_engine.engine()['transcriber'],'SheetSage2-Q5_K_M.gguf')
+                os.environ['SING_YUE2_RUNTIME']='missing'
+                self.assertFalse(yue2_engine.available())
+                os.environ.pop('SING_YUE2_RUNTIME')
+
 try:
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests))
     (ROOT/'API-TESTS.json').write_text(json.dumps({'passed':result.wasSuccessful(),'tests':result.testsRun,'fixture':str(fixture),'note':'HTTP/import/persistence/retry tests use controlled worker; audio synthesis verified separately.'},indent=2))

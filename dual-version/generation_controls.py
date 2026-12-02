@@ -16,11 +16,13 @@ LEGACY_INSTRUCTIONS = '温暖的电钢琴，松弛的节奏，保留原曲旋律
 # One catalog for the service and the interface: style groups and tags, smart defaults, singers, suite parts.
 CATALOG = json.loads(Path(__file__).with_name('styles.json').read_text(encoding='utf-8'))
 STYLE_TAGS = {name: info['tags'] for name, info in CATALOG['styles'].items()}
-MAX_VERSIONS = 20
-# Settings saved before v1.6.0 hold 10 entries per version list; they are padded, never discarded.
+MAX_VERSIONS = 30
+# Settings saved before v1.6.0 hold 10 entries per version list, before v1.8.5 20; they are padded, never discarded.
 LEGACY_VERSIONS = 10
-LETTERS = 'ABCDEFGHIJKLMNOPQRST'
+LEGACY_LENGTHS = (10, 20)
 DEFAULT_STYLES = CATALOG['defaults']
+# The interface takes its version count from this list, so the two cannot disagree.
+assert len(DEFAULT_STYLES) == MAX_VERSIONS == len({s.casefold() for s in DEFAULT_STYLES}), 'styles.json defaults must name MAX_VERSIONS different styles'
 GENDERS = {name: info['tags'] for name, info in CATALOG['singers'].items()}
 SUITE = CATALOG['suite']
 # The "all styles" switch gives a song one version per catalog style, in group order.
@@ -63,15 +65,24 @@ def version_count(value, *, inherit=False):
     return value
 
 def version_letter(index):
-    """A–Z, then AA, AB, … like spreadsheet columns; the first 20 are LETTERS."""
+    """A–Z, then AA, AB, … like spreadsheet columns; the first MAX_VERSIONS are LETTERS."""
     return chr(65 + index) if index < 26 else version_letter(index // 26 - 1) + chr(65 + index % 26)
 
+# A … Z, AA … AD: one letter per version a song can have.
+LETTERS = tuple(version_letter(i) for i in range(MAX_VERSIONS))
+
+def pad_versions(value, filler):
+    """A 10- or 20-entry list saved by an older version, completed to MAX_VERSIONS; anything else unchanged."""
+    if isinstance(value, list) and len(value) in LEGACY_LENGTHS:
+        return value + [filler] * (MAX_VERSIONS - len(value))
+    return value
+
 def text_list(value, limit, *, allow_empty, message, pad=None):
-    """Exactly MAX_VERSIONS strings, one per version letter. A 10-entry list from before v1.6.0
-    is completed by `pad` (or empty entries), so a stale interface never loses versions K–T."""
-    if (isinstance(value, list) and len(value) == LEGACY_VERSIONS and
+    """Exactly MAX_VERSIONS strings, one per version letter. A 10- or 20-entry list from an older
+    version is completed by `pad` (or empty entries), so a stale interface never loses later versions."""
+    if (isinstance(value, list) and len(value) in LEGACY_LENGTHS and
             all(isinstance(v, str) and len(v.strip()) <= limit and (allow_empty or v.strip()) for v in value)):
-        value = pad(value) if pad else value + [''] * (MAX_VERSIONS - LEGACY_VERSIONS)
+        value = pad(value) if pad else pad_versions(value, '')
     if (not isinstance(value, list) or len(value) != MAX_VERSIONS or
             not all(isinstance(v, str) and len(v.strip()) <= limit and (allow_empty or v.strip()) for v in value)):
         raise ValueError(message)
